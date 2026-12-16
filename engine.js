@@ -64,9 +64,10 @@ export function createEngine({ model, storage = browserStorage(), locks = global
     if (storage && warning) throw failure(409, warning);
     const { current, previous } = game;
     const original = serialized;
-    if (!['start','undo','say','choice','quick','equip','equipment'].includes(data?.type)) {
+    if (!['start','undo','say','choice','quick','field','equip','equipment'].includes(data?.type)) {
       throw failure(400, '未知操作。');
     }
+    if(data.type==='start'&&data.local===true&&current)throw failure(400,'快捷开局仅限空白冒险桌。');
     if (data.type==='start' && data.version!==undefined && data.version!==1)throw failure(409,'开局版本已更新，请刷新页面。');
     if (data.revision !== (current?.revision ?? null)) throw failure(409, conflict);
     if (data.type === 'undo' && !previous) throw failure(400, '没有可以回退的行动。');
@@ -93,7 +94,7 @@ export function createEngine({ model, storage = browserStorage(), locks = global
 
   async function turn(data, { signal = new AbortController().signal, report } = {}) {
     if (busy) throw failure(409, conflict);
-    if (typeof model !== 'function') throw failure(503, '请先配置剧情模型。');
+
     busy = true;
     try {
       const request = structuredClone(data);

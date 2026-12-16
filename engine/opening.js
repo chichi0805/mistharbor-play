@@ -37,6 +37,7 @@ export function prologueView(state){
 
 function path(action){
   if(action.destination)return '实地走访';
+  if(action.field&&action.field!=='survey')return '';
   if(action.kind==='engage')return '正面迎战';
   if(action.kind==='check')return action.stat==='cha'?'争取人心':'调查取证';
   if(action.kind==='narrate'&&!action.wait&&!action.mood&&action.outdoors===undefined)return '打听消息';

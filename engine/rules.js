@@ -4,13 +4,14 @@ function randomInt(min, max) {
   do crypto.getRandomValues(word); while (word[0] >= Math.floor(2**32/n)*n);
   return min + word[0] % n;
 }
+import {tacticalEffects} from './tactics.js';
 import {physicsEffects} from './physics.js';
 import { effects } from './effects.js';
 import { equipmentEffects } from './equipment.js';
 
 const abilities = { str: '力量', dex: '敏捷', con: '体质', int: '智力', wis: '感知', cha: '魅力' };
 const exploration = ['narrate', 'check', 'engage', 'rest', 'potion', 'light'];
-const combat = ['attack', 'guard', 'flee', 'parley', 'stunt', 'potion', 'observe', 'light'];
+const combat = ['attack', 'guard', 'flee', 'parley', 'stunt', 'potion', 'observe', 'light', 'terrain'];
 export const defaultRules = {
   tiers: [
     { hp: 11, ac: 11, die: 4, damage: 2, dc: 10 },
@@ -63,6 +64,7 @@ export function breakdown(state) {
       details.push({ source, key, value });
     }
   }
+  details.push(...tacticalEffects(state));
   return details;
 }
 
@@ -95,6 +97,7 @@ export function isAllowed(state, kind) {
   const { hero, defeated } = state;
   if (defeated || hero.hp <= 0) return false;
   if (!(state.combat ? combat : exploration).includes(kind)) return false;
+  if (kind === 'terrain') return !!state.combat?.tactics?.opportunity && !state.combat.tactics.used;
   if (kind === 'potion') return hero.potions > 0 && hero.hp < hero.maxHp;
   if (kind === 'rest') return !hero.rested && hero.hp < hero.maxHp;
   return true;
@@ -172,7 +175,8 @@ export function resolveAction(state, decision, roll = randomRoll) {
   function enemyTurn(guarding = false) {
     const { enemy } = state.combat;
     const profile = rules.tiers[enemy.tier - 1];
-    const ac = hero.ac + bonuses.ac + (guarding ? rules.guardBonus : 0);
+    const position = kind==='terrain' ? 4 : 0;
+    const ac = hero.ac + bonuses.ac + (guarding ? rules.guardBonus : position);
     const hit = attack(enemy.name, hero, ac, enemy.tier + 2, profile.die, profile.damage);
     if (guarding && !hit) damageEnemy('防御反击', 1, rules.guardDie, 2);
   }
@@ -218,6 +222,10 @@ export function resolveAction(state, decision, roll = randomRoll) {
   const dex = modifier(hero.stats.dex);
   let outcome;
   switch (kind) {
+    case 'terrain':
+      events.push(turn()+'借势 · '+state.combat.tactics.opportunity.label+' · 本轮护甲 +4');
+      outcome='positioned';
+      break;
     case 'light':
     case 'observe':
       events.push(`${turn()}${kind === 'light' ? '整理光源' : '观察环境'} · 本回合不攻击`);

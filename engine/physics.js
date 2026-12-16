@@ -159,7 +159,7 @@ export function advancePhysics(state, action, elapsed, before, events = []) {
   p.sheltered = outdoors && !moving && !wading && action.physical !== 'leave'
     && (action.physical === 'shelter' || prior.sheltered);
   const resting = action.kind === 'rest' || !!action.wait || drying;
-  const combat = ['engage','attack','guard','stunt','flee'].includes(action.kind);
+  const combat = ['engage','attack','guard','stunt','flee','terrain'].includes(action.kind);
   const effort = resting ? 0 : wading ? 1.8 : combat ? 2 : moving ? 1.2 : 0.45;
   const ground = before.terrain === '高处' ? null : before.district;
   const interval = { ...gear(state), outdoors, sheltered:p.sheltered, wading, drying, resting, effort, ground };

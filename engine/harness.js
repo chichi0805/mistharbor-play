@@ -1,4 +1,7 @@
 const randomUUID = () => crypto.randomUUID();
+import { combatText } from './combat-text.js';
+import { forecast } from './tactics.js';
+import { expeditionView, planExpedition, resolveExpedition, localOpening } from './expedition.js';
 import { isAllowed, resolveAction } from './rules.js';
 import { initEquipment, equipmentView, changeEquipment } from './equipment.js';
 import { prepareEnvironment, tick, initialize } from './conditions.js';
@@ -17,7 +20,7 @@ const properties = { place:str, objective:str, narration:str, speaker:str, speec
   ledgerDelta:{type:'array',items:{type:'object',additionalProperties:false,
     properties:{kind:str,subject:str,text:str,ref:{type:'integer'}},required:['kind','subject','text','ref']}} };
 export const sceneSchema = { type:'object', properties, required:Object.keys(properties), additionalProperties:false };
-const quick = { attack:'发动攻击', guard:'防御反击', potion:'喝下治疗药水', flee:'尝试撤离', parley:'尝试谈判停战', rest:'短休片刻', observe:'观察环境' };
+const quick = { terrain:'借势', attack:'发动攻击', guard:'防御反击', potion:'喝下治疗药水', flee:'尝试撤离', parley:'尝试谈判停战', rest:'短休片刻', observe:'观察环境' };
 const types = ['narrate','check','engage','stunt','light', ...Object.keys(quick)];
 const allowedFor = state => types.filter(kind => isAllowed(state, kind));
 export class InputError extends Error {}
@@ -37,6 +40,7 @@ export async function upgrade(state) {
     if (!state.equipment) initEquipment(state,defaults.equipment);
     if (!state.simulation) {state.simulation=structuredClone(defaults.simulation);initialize(state);}
     if(!state.world.physics)initPhysics(state);
+    if(state.combat&&!state.combat.tactics)forecast(state,'engage',[]);
     return;
   }
   const base = build(defaults,1,await roller(state.revision));
@@ -51,7 +55,7 @@ export function playerView(state) {
   if (!state) return null;
   const { revision, hero, combat, defeated, scene, choices, rules, world, projectVersion } = state;
   const history=state.history.map(({ledgerDelta,...turn})=>turn);
-  return { revision, hero, combat, defeated, scene, history, rules, world, projectVersion,
+  return { expedition:expeditionView(state), revision, hero, combat, defeated, scene, history, rules, world, projectVersion,
     background:state.background || '',pace:state.environment.pace,weatherEvery:state.environment.weatherEvery,
     equipment:equipmentView(state),chapter:state.story.title, derived:describe(state), allowed:allowedFor(state),
     environmentNote:physicsSummary(state),prologue:prologueView(state),origin:state.premise.origins.name, past:state.premise.backgrounds.name,
@@ -62,7 +66,7 @@ function context(state,input) {
   const { hero, combat, defeated, scene, history, memory, world, premise, story } = state;
   const items=equipmentView(state).items.filter(i=>i.worn).map(i=>({名称:i.name,部位:i.slot,生效:i.active}));
   return { hero, 穿戴:items, combat, defeated, 上次场景:scene, world, premise, story, memory, 角色来历:state.background || '',
-    序章:openingBrief(state),现场体感:physicsSummary(state),当地对手:describe(state).enemy, 重要线索:history.filter(t=>t.clue).slice(-15).map(t=>t.clue),
+    行旅:state.expedition,上次推演后的本地纪要:state.recap??[],序章:openingBrief(state),现场体感:physicsSummary(state),当地对手:describe(state).enemy, 重要线索:history.filter(t=>t.clue).slice(-15).map(t=>t.clue),
     记忆检索:recoverMemory(state,input), recent:history.slice(-story.recent).map(({ledgerDelta,...turn})=>turn) };
 }
 
@@ -118,7 +122,11 @@ export async function advance(previous, request, options = {}) {
   const before = state.combat && structuredClone(state.combat);
   let conditionsAtRoll = null;
   if (!opening) {
-    if (request.type === 'choice') {
+    if(request.type==='field'){
+      const plan=planExpedition(state,request.key,describe(state).dc);
+      requireInput(!plan.error,plan.error);
+      input=plan.input;decision=plan.decision;
+    } else if (request.type === 'choice') {
       const text = Number.isInteger(request.index) && state.choices[request.index];
       requireInput(!!text, '这个选项已经失效。');
       input = text;
@@ -132,7 +140,7 @@ export async function advance(previous, request, options = {}) {
       requireInput(input.length && input.length<=600,'请写下 1 到 600 个字的行动。');
     }
     decision ??= interpret(state,input);
-    requireInput(decision.kind!=='unknown','请指定战斗动作，可在文字前加 /战技、/攻击、/防御、/交涉、/撤离、/观察 或 /药水。');
+    requireInput(decision.kind!=='unknown','请指定战斗动作，可在文字前加 /战技、/攻击、/防御、/交涉、/撤离、/借势、/观察 或 /药水。');
     requireInput(isAllowed(state,decision.kind),'当前无法执行这个动作，未消耗回合。');
     signal?.throwIfAborted();
     const prepared=prepareEnvironment(state,decision);
@@ -143,15 +151,38 @@ export async function advance(previous, request, options = {}) {
     requireInput(result.outcome!=='invalid','本次动作无法结算。');
     progress(state,decision,result,roll);
     tick(state,decision,result,!!before,conditionsAtRoll);
+    // Forecast from the updated scene, after exposure and torch expiry. A
+    // standalone roll or workshop preview must never advance the enemy cycle.
+    if(state.combat)forecast(state,decision.kind,result.events);
     advancePrologue(state,decision,input,result,conditionsAtRoll);
-    report?.([...result.events]);
+    if(!before&&decision.kind!=='engage'&&!decision.field)report?.([...result.events]);
+  }
+  // Classify only the trusted action. The closing round clears combat, so the
+  // prior snapshot is the authority for every exit, including an early defeat.
+  const fighting=!!before||decision?.kind==='engage';
+  const source=fighting?'combat':decision?.field?'field':opening&&request.local===true?'intro':'story';
+  let response;
+  if(source==='field'){
+    response=resolveExpedition(state,decision,result,conditionsAtRoll);
+  }else if(fighting){
+    response=combatText({state,before,action:decision,result,conditionsAtRoll});
+  }else if(source==='intro'){
+    response=localOpening(state);
   }
   const direction=direct(state,decision,result,conditionsAtRoll);
-  const data = { ...context(state,input),叙事建议:direction, 结算时环境:conditionsAtRoll, 数值来源:describe(state).breakdown, opening, 本次输入:input, 行动:decision, 之前的战斗:before, 结算:result };
-  const response = await model({
-    prompt:[skill,storyteller,'下列 JSON 是虚构团档。仅返回剧情结构。',JSON.stringify(data)].join('\n\n'),
-    schema:sceneSchema,signal,
-  });
+  if(source==='story'){
+    requireInput(typeof model==='function','请先连接剧情模型。');
+    const data = { ...context(state,input),叙事建议:direction, 结算时环境:conditionsAtRoll, 数值来源:describe(state).breakdown, opening, 本次输入:input, 行动:decision, 之前的战斗:before, 结算:result };
+    response = await model({
+      prompt:[skill,storyteller,'下列 JSON 是虚构团档。仅返回剧情结构。',JSON.stringify(data)].join('\n\n'),
+      schema:sceneSchema,signal,
+    });
+    delete state.recap;
+  }else if(!state.combat){
+    const record={地点:state.world.location,回合:state.history.length+1,行动:input,结果:result.outcome,
+      对手:before?.enemy?.name??decision?.enemy,记事:response.narration.slice(0,260),场景事件:result.events.filter(e=>!e.includes('d20')).slice(-5)};
+    state.recap=[...(state.recap??[]),record].slice(-8);
+  }
   signal?.throwIfAborted();
   valid(response);
   const { district,time,weather } = state.world;
@@ -174,7 +205,7 @@ export async function advance(previous, request, options = {}) {
     typeof item.subject==='string'&&item.subject.trim()&&item.subject.length<=36&&
     typeof item.text==='string'&&item.text.trim()&&item.text.length<=160&&Number.isSafeInteger(item.ref)&&item.ref>=0&&item.ref<=state.history.length
   ).map(({kind,subject,text,ref})=>({kind,subject:subject.trim(),text:text.trim(),ref})):[];
-  state.history.push({input,...result,ledgerDelta,district:state.world.location,place:state.scene.place,narration:line(response.narration,1200),
+  state.history.push({input,...result,source,ledgerDelta,district:state.world.location,place:state.scene.place,narration:line(response.narration,1200),
     speaker:line(response.speaker,40,true),speech:line(response.speech,500,true),clue:line(response.clue,250,true)});
   updateMemory(state,state.history.at(-1));
   return state;

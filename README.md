@@ -1,6 +1,6 @@
-# 雾港回声 1.1 · 你的本机模型助手
+# 雾港回声 1.2 · 本地战斗与模型助手
 
-新版开局、环境与记忆使用了新的剧情协议。请关闭旧版助手并下载 [1.1 版助手](https://github.com/chichi0805/mistharbor-play/releases/tag/v1.1.0)。升级不要求清除浏览器团档。
+新玩家点击“本地序幕”即可开始，战斗、借势和行旅无需助手。自由对话、故事开场及剧情探索继续使用 [1.1 版助手](https://github.com/chichi0805/mistharbor-play/releases/tag/v1.1.0)。已安装 1.1 的朋友可以继续用，升级不需要清除团档。
 
 只连接[雾港回声](https://chichi0805.github.io/mistharbor-play/)，无需注册游戏账号。电脑端运行，游戏和助手应在同一台设备、同一个浏览器中打开。
 

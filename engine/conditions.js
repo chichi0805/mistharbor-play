@@ -85,7 +85,7 @@ export function tick(state,action,result,wasFighting,before) {
   const {world:w,simulation:s}=state;
   const {outcome,events}=result;
   const old={...w};
-  const elapsed=action.physical?({wade:10,dry:30,shelter:5,leave:1})[action.physical]:wasFighting||action.kind==='engage'?1:action.kind==='rest'||action.wait?60:
+  const elapsed=action.field?action.minutes:action.physical?({wade:10,dry:30,shelter:5,leave:1})[action.physical]:wasFighting||action.kind==='engage'?1:action.kind==='rest'||action.wait?60:
     action.kind==='light'?1:action.destination?3*s.actionMinutes:s.actionMinutes;
   w.minutes+=elapsed;w.day+=Math.floor(w.minutes/1440);w.minutes%=1440;
   w.time=timeOfDay(w.minutes);
@@ -96,9 +96,10 @@ export function tick(state,action,result,wasFighting,before) {
   if(action.destination)w.outdoors=true;
   if(old.outdoors!==w.outdoors)events.push(w.outdoors?'离开遮蔽 · 室外':'进入遮蔽 · 室内');
   if(action.mood)w.mood=action.mood;
+  if(action.field==='camp')w.mood='沉着';
   if(outcome==='victory'||outcome==='rested'||outcome==='truce')w.mood=outcome==='rested'?'沉着':'振奋';
   if(outcome==='escaped'||(state.hero.hp*4<=state.hero.maxHp && state.combat))w.mood='恐惧';
-  if(action.kind==='check'){
+  if(action.kind==='check'&&action.field!=='forage'){
     if(action.resolve && outcome==='success')w.resolved=true;
     else if(action.stat==='cha')w.trust+=outcome==='success'?1:-1;
     else if(outcome==='success' && ['int','wis'].includes(action.stat))w.leads++;

@@ -20,7 +20,7 @@ function receive({data}){
   }
 }
 function model({prompt,signal}){
-  if(!ready())throw fail('请先从模型接入连接本地助手。');
+  if(!ready())throw Object.assign(fail('自由剧情需要连接助手。战斗和行旅可继续。'),{status:401});
   if(pending)throw fail('上一回合仍在推演。');
   signal?.throwIfAborted();
   const id=++seq;
@@ -50,7 +50,7 @@ export async function api(path,data,signal,report){
     return engine.turn(data,{signal,report});
   }
   if(path==='auth')return ready()?{ready:true,message:'已连接 '+label+' · 剩余 '+remaining+' 次'}:
-    {ready:false,message:'使用自己的模型 · 连接本地助手后即可开始。'};
+    {ready:false,message:'战斗与行旅在本地结算。生成自由剧情请连接本机助手。'};
   throw fail('网页版未提供该操作。');
 }
 window.addEventListener('message',event=>{

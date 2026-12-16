@@ -21,7 +21,7 @@ function attribute(text, fallback) {
 // Explicit commands disambiguate a turn. Unavailable commands never turn into another action.
 const commands = {
   攻击: ['engage', 'attack'], 迎战: ['engage', 'attack'], 药水: ['potion', 'potion'],
-  防御: [null, 'guard'], 撤离: [null, 'flee'], 交涉: [null, 'parley'],
+  借势: [null, 'terrain'], 防御: [null, 'guard'], 撤离: [null, 'flee'], 交涉: [null, 'parley'],
   战技: [null, 'stunt'], 观察: [null, 'observe'], 检定: ['check', null],
   短休: ['rest', null], 对话: ['narrate', null],
 };
@@ -54,6 +54,7 @@ function action(clause, combat) {
     return { kind: 'potion' };
   }
   if (combat) {
+    if (/^(?:借势|借用地势|利用地形$)/.test(verb)) return { kind:'terrain' };
     if (/^(?:逃跑|逃离|逃走|逃脱|撤离|撤退|撤出|脱离战斗|离开战场|转身就跑|开溜|跑路)/.test(verb)) return { kind: 'flee' };
     if (/^(?:防守|防御|格挡|抵挡|挡住|招架|架盾|举盾|举起盾|闪避|躲避|保护自己|摆出防御)/.test(verb)) return { kind: 'guard' };
     if (stunt.test(verb)) return { kind: 'stunt', stat: attribute(verb, 'dex') };

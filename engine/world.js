@@ -90,7 +90,8 @@ export function progress(state, decision, result, roll) {
     if(item)events.push(item);
   }
   const before = w.pressure;
-  w.steps += decision.kind==='rest' ? 2 : decision.kind==='light' ? 0 : 1;
+  const steps=decision.field==='camp'?2:decision.kind==='rest'?2:decision.kind==='light'?0:1;
+  w.steps += steps;
   w.pressure = Math.min(2,Math.floor(w.steps/e.pace));
 
   if (w.pressure !== before) events.push('潮势升至 '+w.pressure+' · 敌方攻击 +'+w.pressure);
@@ -99,7 +100,7 @@ export function progress(state, decision, result, roll) {
     w.terrain=pick(terrain,roll);
     events.push('抵达'+locationOf(w)+' · '+w.terrain);
   }
-  if (decision.kind!=='light' && w.steps % e.weatherEvery < (decision.kind==='rest'?2:1)) {
+  if (decision.kind!=='light' && w.steps % e.weatherEvery < steps) {
     w.weather=weatherTransition(w,roll);
     events.push('天气变化 · '+w.weather);
   }

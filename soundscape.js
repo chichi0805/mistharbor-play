@@ -384,15 +384,53 @@ function effect(bank,v,scene,name) {
   }
 }
 
+export const defaultLevels = Object.freeze({music:.46,ambient:.18,effects:.60});
+const audioPrefs = 'harbor-mix-1';
+
+// Keep the previous positive setting per channel, including across reloads.
+// The master switch stays session-only so opening a page never starts playback.
+export function createMixer(sound, storage = ()=>globalThis.localStorage) {
+  const levels = {...defaultLevels}, restore = {...defaultLevels};
+  const normalize = value=>Math.round(Math.max(0,Math.min(1,value))*100)/100;
+  try {
+    const prefs = JSON.parse(storage().getItem(audioPrefs) || '{}');
+    for (const key of Object.keys(levels)) {
+      if (Number.isFinite(prefs?.[key])) levels[key] = normalize(prefs[key]);
+      const previous = prefs?.restore?.[key];
+      if (Number.isFinite(previous) && normalize(previous)>0) restore[key]=normalize(previous);
+      if (levels[key]) restore[key]=levels[key];
+    }
+  } catch { /* Storage is optional, including in private browsing. */ }
+  sound.setLevels({...levels});
+  function set(key,value) {
+    if (!Object.hasOwn(levels,key) || !Number.isFinite(value)) return;
+    levels[key]=normalize(value);
+    if (levels[key]) restore[key]=levels[key];
+    sound.setLevels({[key]:levels[key]});
+    try { storage().setItem(audioPrefs,JSON.stringify({...levels,restore})); } catch {}
+  }
+  function toggle(key) {
+    if (Object.hasOwn(levels,key)) set(key,levels[key] ? 0 : restore[key]);
+  }
+  return {levels:()=>({...levels}),set,toggle};
+}
+
 export function createSoundscape() {
   let scene = readScene(), bank, v, layer, weather, tick, retire;
   let wanted = false, nextBar = 0, bar = 0, lastCue = -1;
-  const levels = {music:.65,ambient:.54,effects:.68};
+  const levels = {...defaultLevels};
+  let skippedMusic = false;
   function setLevels(update = {}) {
     for (const id of Object.keys(levels)) {
       if (!Number.isFinite(update?.[id])) continue;
       levels[id] = Math.max(0,Math.min(1,update[id]));
       if (bank) glide(bank[id].gain,levels[id],bank.c.currentTime,.028);
+    }
+    if (bank && wanted && levels.music && skippedMusic) {
+      // Resume a skipped bar immediately without duplicating the ambient cues.
+      skippedMusic=false;
+      const start=bank.c.currentTime+.025;
+      nextBar=start+arrange(v,layer.music,scene,bar-1,start);
     }
   }
   function schedule() {
@@ -403,6 +441,7 @@ export function createSoundscape() {
     const t = Math.max(nextBar,now+.028);
     if (levels.ambient) details(v,layer.ambient,scene,bar,t);
     const score = scores[scene.track];
+    skippedMusic = !levels.music;
     nextBar = t + (levels.music ? arrange(v,layer.music,scene,bar,t) : score.picking.length*30/score.bpm);
     bar++;
   }
@@ -416,6 +455,7 @@ export function createSoundscape() {
     layer = {music:gainNode(c,tone,0),ambient:gainNode(c,ambient,0)};
     for (const lane of Object.values(layer)) glide(lane.gain,1,t,scene.fighting ? .13:.38);
     bar = 0;
+    skippedMusic = false;
     nextBar = t + .065;
     schedule();
   }
@@ -449,6 +489,7 @@ export function createSoundscape() {
   function disable() {
     if (!bank || !wanted) return;
     wanted = false;
+    skippedMusic = false;
     pause();
     document.removeEventListener('visibilitychange',onVisibility);
     const {c,master} = bank;

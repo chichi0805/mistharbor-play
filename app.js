@@ -1,5 +1,5 @@
 import { setupGuide, bindGuide, guideData } from './guide.js';
-import { createSoundscape } from './soundscape.js';
+import { createSoundscape, createMixer } from './soundscape.js';
 import { heroIndex,paintHero,mountPortraits,speakerImage } from './faces.js';
 import { icon } from './icons.js';
 import { paintScene, mountPanorama } from './pixel.js';
@@ -11,8 +11,8 @@ const html = text => String(text ?? '').replace(/[&<>"']/g, c => ({
 })[c]);
 const modal = $('#modal'), story = $('#story'), input = $('#input'), notice = $('#notice');
 const kinds = { check:'search', narrate:'chat', engage:'swords', attack:'swords', guard:'shield',
-  parley:'chat', flee:'flee', potion:'potion', rest:'camp', stunt:'bolt', observe:'search' };
-const combatLabels = { attack:'攻击', guard:'防御', stunt:'战技', observe:'观察', potion:'药水', parley:'交涉', flee:'撤离' };
+  parley:'chat', flee:'flee', potion:'potion', rest:'camp', stunt:'bolt', terrain:'compass', observe:'search' };
+const combatLabels = { attack:'攻击', guard:'防御', stunt:'战技', observe:'观察', terrain:'借势', potion:'药水', parley:'交涉', flee:'撤离' };
 const statNames = { str:'力量', dex:'敏捷', con:'体质', int:'智力', wis:'感知', cha:'魅力' };
 const mapNodes = [['守雾灯塔',18,40.4], ['沉钟码头',43.5,66.5], ['盐灯街',73.75,56.5], ['旧钟楼',64.25,20.4]];
 const desertNames = { '沉钟码头':'流沙驿站', '盐灯街':'赤陶集市', '旧钟楼':'日轮神殿', '守雾灯塔':'烽火台' };
@@ -79,9 +79,9 @@ function welcome() {
   story.innerHTML = '<div class="welcome line"><div class="face">'+icon('gm',28)+'</div><div class="voice">'+
     '<h3>开局引子<small>'+combinationCount()+' 种组合</small></h3><h2>'+html(hook?.name || '雾港奇遇')+'</h2>'+
     '<p>'+html(hook?.detail || '开团时由主持人根据你的来历与选择即兴展开。')+'</p>'+
-    '<p class="guide">'+(pages ? '当前可免费预览开局和角色。连接你自己的本地助手后，才能开始剧情推演。' :
+    '<p class="guide">'+(pages ? '可从本地序幕直接试战。自由探索与对话需连接自己的本机助手。' :
       '通过对话探索，遭遇敌人时轮流行动。选择开局后，主持人将即兴讲述第一幕。')+'</p></div></div>';
-  $('#choices').innerHTML = button('new','开启冒险','spark','gold') + link('studio','调整开局','feather') +
+  $('#choices').innerHTML = button('new','开启冒险','spark','gold') + button('localStart','本地序幕','swords')+link('studio','调整开局','feather') +
     button('help','玩法说明','book');
 }
 function stats(values, detail = false) {
@@ -107,6 +107,7 @@ function resultSummary(events) {
       fragments.push((player?'造成 ':'受到 ')+Math.max(1,Number(damage[1]))+' 点伤害');
     } else if (event.endsWith('· 未命中')) fragments.push(event.includes('· 你攻击') ? '你未命中' : '对手未命中');
     if (healed) fragments.push('恢复 '+healed[1]+' 点生命');
+    if (/^(勘记|交易|搜集|扎营) · /.test(event)) fragments.push(event);
     if (event.startsWith('先攻')) fragments.push(event.includes('· 你先手') ? '你先手' : '对手先手');
     if (/^(战利品|光源失效|光源耗尽|委托阶段|开局事件) · /.test(event)) fragments.push(event.split(' · ').at(-1));
     if (event.includes('战斗胜利')) fragments.push('战斗胜利');
@@ -122,7 +123,7 @@ function diceLines(events, index = null) {
 function entry(turn, latest, index) {
   return '<article class="entry">'+(turn.input ? userLine(turn.input) : '')+
     diceLines(turn.events,index)+
-    '<div class="line"><div class="face">'+icon('gm',28)+'</div><div class="voice"><h3>地下城主'+
+    '<div class="line"><div class="face">'+icon('gm',28)+'</div><div class="voice"><h3>'+(({combat:'战斗记录',field:'行旅手记',intro:'本地序幕'})[turn.source]||'地下城主')+
     (latest ? '<span class="status">'+(state.defeated ? '已结束' : state.combat ? '你的回合' : '探索中')+'</span>' : '')+
     '</h3><p>'+html(turn.narration)+'</p>'+
     (turn.speech ? '<blockquote class="speech">'+speakerImage(turn.speaker,state.prologue?.contact)+'<div>'+(turn.speaker ? '<b>'+html(turn.speaker)+'</b>' : '')+
@@ -135,6 +136,47 @@ function scrollLatest() {
     const focus = last.querySelector('.voice:not(:has(.userName))') || last;
     story.scrollTop += Math.max(last.getBoundingClientRect().top - 16, focus.getBoundingClientRect().bottom - story.clientHeight + 10) - story.getBoundingClientRect().top;
   });
+}
+function tacticalBar(combat){
+  const t=combat.tactics;
+  if(!t)return '';
+  return '<button class="telegraph" data-cmd="tactics" aria-label="查看对手预兆和借势机会">'+
+    '<b>'+icon('search',15)+html(t.intent)+'</b><span>'+html(t.hint)+'</span>'+
+    '<em>'+html(t.prepared?'已备 · '+t.prepared:t.used?'借势已用':t.opportunity.label)+'</em>'+icon('more',14)+'</button>';
+}
+function tactics(){
+  const t=state?.combat?.tactics;if(!t)return;
+  show('战况研判',details('对手 · '+html(t.intent),'<p>'+html(t.hint)+'</p><p>观察能看破对方的动作，下一轮更易攻击、交涉、撤离、施展战技和自保。猛攻时防御并成功反击，也能为下一击争取先机。</p>')+
+    details('地利 · '+html(t.opportunity.label),'<p>每场只能借势一次。'+html(t.opportunity.detail)+'</p>'+
+      '<p class="muted">准备好的机会仅持续到你的下一次行动。'+(t.prepared?'当前已备 · '+html(t.prepared):'')+'</p>')+
+    '<div class="buttonRow">'+button('useTerrain',t.used?'借势已用':'借势','compass','gold',t.used||!!pending)+button('rules','详细战斗日志','book')+'</div>');
+}
+function expedition(){
+  if(!state?.expedition||state.combat||pending||state.defeated)return;
+  const {expedition:e,world:w,hero:h}=state;
+  const offers=e.offers.map(a=>'<button class="offer" data-field="'+html(a.key)+'" '+(a.reason?'disabled':'')+'>'+
+    '<b>'+icon(({survey:'search',forage:'bag',camp:'camp',torch:'spark',potion:'potion',ration:'coin'})[a.key],17)+
+    html(a.title)+'</b><span>'+a.minutes+' 分钟</span><small>'+html(a.detail)+'</small>'+(a.reason?'<em>'+html(a.reason)+'</em>':'')+'</button>');
+  const routes=travel=>e.routes.filter(a=>a.key.startsWith('route')===travel).map(a=>
+    '<button class="plain" data-field="'+html(a.key)+'">'+html(a.title)+' · '+a.minutes+' 分</button>').join('');
+  const archived=e.archives.map(row=>'<details><summary>'+html(row.site)+'　·　第 '+row.day+' 日</summary><p>'+html(row.proof)+'</p></details>').join('');
+  show('行旅与整备','<div class="fieldSummary"><b>'+html(w.location)+'　'+clock(w.minutes)+'</b><span>口粮 '+e.rations+' / 6　金币 '+h.gold+'　药水 '+h.potions+'</span></div>'+
+    '<p class="muted">本地结算。勘记与搜集都需要感知检定。切换光源不计步，扎营两步，其他各一步。'+(state.prologue?.phase==='追索中'?'事件还剩 '+state.prologue.remaining+' 步。':'')+'</p>'+
+    '<div class="buttonRow fieldShort">'+routes(false)+'</div><div class="offerGrid">'+offers.slice(0,3).join('')+'</div>'+
+    details('直接赶路','<div class="buttonRow fieldShort">'+routes(true)+'</div><p class="muted">直接抵达，不调用模型。要让主持人演绎沿途经历，请使用地图或自由输入。</p>')+
+    details('流动商贩','<p class="muted">各区每日 07–19 时营业，暴雨时货价上浮，取得信任后能拿到折扣。</p><div class="offerGrid">'+offers.slice(3).join('')+'</div>')+
+    details('现场勘记　'+e.archives.length+' / 4',archived||'<p>每个区域有一处独特的现场，一旦归档便不会重复获得线索。</p>')+
+    '<div class="buttonRow">'+button('bag','背包','bag')+button('journal','冒险日志','scroll')+'</div>');
+}
+function localBar(state){
+  const {world:w,combat,defeated}=state;
+  if(combat||defeated)return '';
+  const warning=[w.pressure===2?'强敌出没':w.pressure===1?'对手更强':'',
+    w.illumination==='黑暗'?(w.weather==='暴雨'&&w.outdoors&&w.magicTorch?'雨夜难辨 · 先用魔法火把':'视野受限 · 建议照明'):'',
+    state.hero.hp*3<=state.hero.maxHp?'伤势很重':''].filter(Boolean);
+  return '<div class="localBar">'+button('expedition','行旅','camp','')+
+    '<button data-cmd="rules" class="dangerHint">'+html(warning.join('　')||'本地结算 · 不调用模型')+'</button>'+
+    button('engage','迎战','swords','')+'</div>';
 }
 function render() {
   $('#saved span').textContent = state ? '已自动保存' : '未开团';
@@ -153,6 +195,7 @@ function render() {
   $('.scene').style.backgroundPositionY = desert() || ['旧钟楼','盐灯街'].includes(scene.district) ? '35%' : '10%';
   const district = desert() ? '沙漠边城' : scene.district;
   let place = scene.place.startsWith(district) ? scene.place.slice(district.length).replace(/^[ ·，—-]+/,'') : scene.place;
+  if(world&&[...Object.keys(desertNames),...Object.values(desertNames)].includes(place)&&place!==world.location)place='';
   if (desert()) place ||= world?.location || locationName(scene.district);
   const time = world ? timeLabel(world) : scene.time;
   const values = { ...scene, district, place, time, chapter, hp:hero.hp, maxHp:hero.maxHp, name:hero.name,
@@ -172,14 +215,18 @@ function render() {
   $('#stats').innerHTML = stats(hero.stats);
   $('.table').classList.toggle('fighting',!!combat);
   $('#combat').hidden = !combat;
+  $('.turnTools')?.remove();
   if (!state) return welcome();
+  if(!defeated)$('#choices').insertAdjacentHTML('beforebegin','<div class="turnTools">'+(combat?tacticalBar(combat):localBar(state))+'</div>');
   if (combat) {
     const { round,enemy } = combat;
     $('#combat').innerHTML = '<span>'+icon('swords')+'第 '+round+' 回合</span><div class="foe"><div class="between"><b>'+
       html(enemy.name)+'</b><small>'+enemy.hp+' / '+enemy.maxHp+' HP</small></div><div class="bar"><div style="width:'+
       enemy.hp/ enemy.maxHp * 100+'%"></div></div></div><button data-cmd="rules" title="详细战斗日志">'+icon('book',17)+'战斗日志</button>';
   }
-  story.innerHTML = history.map((t,i) => entry(t,i===history.length-1,i)).join('');
+  const offset=Math.max(0,history.length-24);
+  story.innerHTML=(offset?'<button class="earlier" data-cmd="journal">冒险日志中另有 '+offset+' 条记录</button>':'')+
+    history.slice(offset).map((t,i) => entry(t,i+offset===history.length-1,i+offset)).join('');
   scrollLatest();
   input.placeholder = combat ? '描述战术、交涉，或直接选择行动…' : '描述你的行动，或说出你想说的话…';
   if (defeated) {
@@ -190,6 +237,7 @@ function render() {
       const el = document.createElement('button');
       el.className = 'suggestion';
       el.dataset.kind = kind;
+      if(combat)el.title=(kind==='terrain'?combat.tactics?.opportunity?.detail||text:text)+' · Alt + '+(index+1);
       el.innerHTML = icon(kinds[kind] || 'spark',18)+html(text);
       el.disabled = combat && !state.allowed.includes(kind);
       el.addEventListener('click', () => {
@@ -281,7 +329,7 @@ async function checkLogin() {
     }
     if (auth.ready && $('#notice [data-cmd="models"]')) message();
   }
-  if (!auth.ready && !pending && notice.hidden) message(auth.message,'models','模型接入');
+  if (!auth.ready && !pending && notice.hidden && !state) message(auth.message,'models','模型接入');
   for (const el of $$('[data-auth]')) el.textContent = auth.message;
 }
 function message(text, cmd, label) {
@@ -296,8 +344,9 @@ function resize() {
 async function play(action, text='') {
   if (pending || connecting) return;
   const inventoryAction = ['equip','equipment'].includes(action.type);
-  const localAction = inventoryAction || action.type==='undo';
-  if (pages && !localAction) {
+  const localAction=inventoryAction||['undo','field'].includes(action.type)||!!action.local||
+    (action.type!=='start'&&!!state?.combat)||state?.choices?.[action.index]?.kind==='engage'||text==='/迎战';
+  if (pages && action.type==='start'&&!localAction) {
     await checkLogin();
     if (pending || connecting) return;
     if (!auth?.ready) return models();
@@ -313,8 +362,8 @@ async function play(action, text='') {
   const tick = () => message(stage+' · '+Math.floor((Date.now()-start)/1000)+' 秒','cancel','取消');
   const timer = setInterval(tick,1000);
   $('#saved span').textContent = localAction ? '保存中' : '推演中';
-  tick();
-  if (text) {
+  if(!localAction)tick();
+  if (text&&!localAction) {
     story.insertAdjacentHTML('beforeend','<article class="entry">'+userLine(text)+'</article>');
     scrollLatest();
   }
@@ -358,11 +407,16 @@ async function play(action, text='') {
     $('#choices').hidden = false;
     $('#send').disabled = input.disabled = false;
     render();
-    if (pages && !localAction) checkLogin();
+    if (pages && !localAction && auth?.ready) checkLogin();
     if (reopenBag) bag(bagTab);
     if (!modal.open && !$('#compose').hidden && innerWidth>850) input.focus({preventScroll:true});
   }
 }
+document.addEventListener('keydown',e=>{
+  if(!e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.isComposing||!state?.combat||pending||modal.open)return;
+  if(!/^Digit[1-8]$/.test(e.code))return;
+  e.preventDefault();$('#choices').children[Number(e.code.at(-1))-1]?.click();
+});
 input.addEventListener('input',resize);
 input.addEventListener('keydown',e=>{
   if (e.key==='Enter' && !e.shiftKey && !e.isComposing && e.keyCode!==229) {
@@ -489,7 +543,7 @@ function character() {
 }
 function settings() {
   const session = details('剧情主持人','<p data-auth>'+html(auth?.message||'正在检查模型…')+'</p>'+
-    '<p class="muted">开团、探索和战斗每次调用一次剧情模型。随请求发送设定、来历、行动、近期记录、线索与结算。掷骰、换装和回退由本地处理。</p>'+
+    '<p class="muted">自由剧情、常规开团与探索请求使用模型。战斗、行旅和本地序幕不调用模型。随请求发送设定、来历、行动、近期记录、线索与结算。掷骰、换装和回退由本地处理。</p>'+
     '<div class="buttonRow">'+link('models','模型接入','settings')+link('studio','工程工坊','feather')+'</div>');
   show('冒险桌设置',mixer()+session+
     details(pages?'浏览器存档':'本地存档',(pages ? '<p>进度只保存在当前设备的这个浏览器中。清除站点数据会移除存档。</p>' : '')+
@@ -509,7 +563,7 @@ function help() {
     details('环境互动','<p>室外可用 <code>/找背风处</code>、<code>/离开背风处</code>，有水时可 <code>/涉水</code>。在室内、背风处或有火源时 <code>/烘干衣物</code>。点场景上的状态图标查看体感和路况。</p>')+
     details('推进委托','<p>智力或感知检定成功、战斗胜利可以获得有效线索。魅力检定成功或交涉停战会提升信任。积累至少 3 条有效线索、1 点信任后，在战斗外输入 <code>/提交证据</code> 尝试完成委托。</p>')+
     details('回合战斗','<p>输入 <code>/迎战</code> 遭遇当地敌人。先攻决定行动顺序，敌人自动行动，每次停在你的回合。</p>'+
-      '<p>可选攻击、防御、战技、观察、药水、交涉或撤离。观察需要一回合。输入 <code>/战技 力量 推翻木箱</code> 可指定战技属性。无法识别的动作不会消耗回合。</p>')+
+      '<p>迎战、交锋和离场全部本地结算。观察赢得下一轮机会，每战可用一次 <code>/借势</code>。点击预兆查看战况。Alt + 1 至 8 依次对应战斗按钮。输入 <code>/战技 力量 推翻木箱</code> 可指定战技属性。无法识别的动作不会消耗回合。</p>')+
     details('检定','<p>规则系统掷骰并完成结算，主持人根据结果推演剧情。点击场景上的书本图标可查看详细战斗日志。</p>')+
     (state ? button('rules','详细战斗日志','swords') : link('studio','查看工程规则','feather')));
 }
@@ -815,24 +869,44 @@ function roll(sides) {
   dice();
 }
 const sound=createSoundscape();
-const audioPrefs='harbor-mix-1';
-const levels={music:.46,ambient:.55,effects:.6};
-try {
-  const prefs=JSON.parse(localStorage.getItem(audioPrefs)||'{}');
-  for(const key of Object.keys(levels))if(Number.isFinite(prefs[key]))levels[key]=Math.max(0,Math.min(1,prefs[key]));
-} catch {}
-sound.setLevels({...levels});
+const mix=createMixer(sound);
+const channels={music:'音乐',ambient:'环境声',effects:'动作音效'};
 let playing=false,changingAudio=false,guidePreview;
+function mixRow(key,quick=false){
+  const id=(quick?'quick-':'settings-')+key;
+  return '<div class="mixRow" data-channel="'+key+'">'+
+    '<button type="button" data-mute="'+key+'"><i></i><span>'+channels[key]+'</span></button>'+
+    '<input type="range" id="'+id+'" data-volume="'+key+'" min="0" max="100" step="1" aria-label="'+
+    channels[key]+'音量"><output for="'+id+'"></output></div>';
+}
+$('#quickMix').innerHTML=mixRow('music',true)+mixRow('ambient',true);
+function syncChannels(){
+  const levels=mix.levels();
+  for(const row of $$('.mixRow[data-channel]')){
+    const key=row.dataset.channel, amount=Math.round(levels[key]*100);
+    const slider=row.querySelector('input'), mute=row.querySelector('button');
+    if(slider.valueAsNumber!==amount)slider.value=String(amount);
+    slider.setAttribute('aria-valuetext',amount+'%');
+    row.querySelector('output').textContent=amount+'%';
+    if(mute.getAttribute('aria-pressed')===String(!amount))continue;
+    mute.setAttribute('aria-pressed',String(!amount));
+    mute.title=amount?'静音'+channels[key]:'恢复'+channels[key];
+    mute.setAttribute('aria-label',mute.title);
+    mute.querySelector('i').innerHTML=icon(amount?'audio':'muted',15);
+  }
+}
 function syncSound(){
   for(const el of $$('[data-cmd="audio"]')){
-    const label=playing?'关闭配乐':'开启配乐';
+    const label=playing?'关闭声音':'开启声音';
     el.innerHTML=icon(playing?'audio':'muted',18)+(el.id==='audio'?'':label);
     el.setAttribute('aria-pressed',String(playing));
-    el.title=label+'与环境音 · '+sound.getTrack();
+    el.title=label+' · '+sound.getTrack();
     el.setAttribute('aria-label',el.title);
   }
   if($('#track'))$('#track').textContent=sound.getTrack();
+  syncChannels();
 }
+syncSound();
 function previewScene(){
   const {hero,scene}=preview(),s=project.config.simulation;
   return {hero,scene,world:{climate:s.climate,district:scene.district,outdoors:s.shelter!=='室内',
@@ -857,21 +931,22 @@ async function toggleAudio(){
   }finally{changingAudio=false;syncSound();}
 }
 function mixer(){
-  const controls=Object.entries({music:'原创配乐',ambient:'环境音',effects:'动作音效'}).map(([key,title])=>
-    '<label class="mixRow"><span>'+title+'</span><input type="range" data-volume="'+key+
-      '" value="'+Math.round(levels[key]*100)+'" min="0" max="100" aria-label="'+title+'"><output>'+
-      Math.round(levels[key]*100)+'%</output></label>').join('');
   return details('声音与配乐','<div class="between"><span id="track">'+html(sound.getTrack())+
-    '</span>'+button('audio',playing?'关闭配乐':'开启配乐',playing?'audio':'muted')+'</div>'+controls+
-    '<p class="muted">曲目跟随地点与战况切换。音量保存在本机，重新打开页面时默认静音。</p>');
+    '</span>'+button('audio',playing?'关闭声音':'开启声音',playing?'audio':'muted')+'</div>'+
+    Object.keys(channels).map(key=>mixRow(key)).join('')+
+    '<p class="muted">点每轨的喇叭可静音或恢复，拖动滑条可调音量。偏好保存在本机，重新打开页面后需手动开启声音。</p>');
 }
-modal.addEventListener('input',e=>{
-  const key=e.target.dataset.volume;
-  if(!Object.hasOwn(levels,key))return;
-  levels[key]=e.target.valueAsNumber/100;
-  e.target.nextElementSibling.textContent=e.target.value+'%';
-  sound.setLevels({...levels});
-  try{localStorage.setItem(audioPrefs,JSON.stringify(levels));}catch{}
+document.addEventListener('input',e=>{
+  const {volume}=e.target.dataset;
+  if(!Object.hasOwn(channels,volume))return;
+  mix.set(volume,e.target.valueAsNumber/100);
+  syncChannels();
+});
+document.addEventListener('click',e=>{
+  const key=e.target.closest('button[data-mute]')?.dataset.mute;
+  if(!Object.hasOwn(channels,key))return;
+  mix.toggle(key);
+  syncChannels();
 });
 modal.addEventListener('change',e=>{if(e.target.dataset.volume==='effects')cue('click');});
 modal.addEventListener('close',()=>{
@@ -912,6 +987,9 @@ async function newAdventure() {
 }
 const explore = text => play({type:'say',text},text);
 const commands = {
+  tactics,expedition, useTerrain:()=>play({type:'quick',kind:'terrain'},'借势'),
+  localStart:()=>play({type:'start',local:true,version:project.version}),
+  engage:()=>explore('/迎战'),
   home:()=>{modal.close(); scrollLatest(); if (state) input.focus();},
   close:()=>modal.close(), journal, download, map, settings, character, bag, rest, dice, refresh, help, rules,
   models,
@@ -943,6 +1021,11 @@ const commands = {
 document.addEventListener('click',event=>{
   const el=event.target.closest('button');
   if (!el || el.disabled) return;
+  if(el.dataset.field){
+    const offer=state?.expedition?.offers.find(a=>a.key===el.dataset.field);
+    if(offer&&!offer.reason)play({type:'field',key:offer.key},offer.title);
+    return;
+  }
   if(el.dataset.lead&&state?.prologue&&['first','approach'].includes(el.dataset.lead)){
     modal.close();input.value=state.prologue[el.dataset.lead];resize();input.focus();return;
   }
