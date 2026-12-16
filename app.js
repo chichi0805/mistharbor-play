@@ -1,0 +1,898 @@
+import { icon } from './icons.js';
+import { paintScene, mountPanorama } from './pixel.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const html = text => String(text ?? '').replace(/[&<>"']/g, c => ({
+  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+})[c]);
+const modal = $('#modal'), story = $('#story'), input = $('#input'), notice = $('#notice');
+const kinds = { check:'search', narrate:'chat', engage:'swords', attack:'swords', guard:'shield',
+  parley:'chat', flee:'flee', potion:'potion', rest:'camp', stunt:'bolt', observe:'search' };
+const combatLabels = { attack:'攻击', guard:'防御', stunt:'战技', observe:'观察', potion:'药水', parley:'交涉', flee:'撤离' };
+const statNames = { str:'力量', dex:'敏捷', con:'体质', int:'智力', wis:'感知', cha:'魅力' };
+const mapNodes = [['守雾灯塔',18,40.4], ['沉钟码头',43.5,66.5], ['盐灯街',73.75,56.5], ['旧钟楼',64.25,20.4]];
+const desertNames = { '沉钟码头':'流沙驿站', '盐灯街':'赤陶集市', '旧钟楼':'日轮神殿', '守雾灯塔':'烽火台' };
+const scenes = { '沉钟码头':'harbor', '盐灯街':'street', '旧钟楼':'tower', '守雾灯塔':'beacon' };
+const dimensions = { origins:'出生地', backgrounds:'经历', hooks:'主线', twists:'暗线' };
+const effects = { '浓雾':'攻击', '暴雨':'先攻', '晴夜':'先攻', '湿滑栈桥':'撤离', '高处':'攻击', '狭道':'护甲',
+  '开阔地':'战技', '潮汐护符':'护甲', '鹰眼指环':'攻击', '赤铜徽章':'伤害', '雾行靴':'撤离', '回声吊坠':'交涉' };
+const effectLabels = {
+  attack:'攻击', damage:'伤害', ac:'护甲', initiative:'先攻', stunt:'战技', flee:'撤离', parley:'交涉',
+  pressure:'敌方攻击', check:'探索检定', heal:'治疗', ...statNames,
+};
+const desert = () => (state?.world?.climate ?? project?.config.simulation?.climate) === '沙漠边城';
+const backdrop = () => './art/'+(desert() ? 'desert' : scenes[state?.scene.district ?? selected('origins')?.district] || 'harbor')+'.png';
+const locationName = district => desert() ? desertNames[district] || district : district;
+const clock = minutes => [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
+function timeLabel(world) {
+  return Number.isInteger(world.minutes) ? world.time+' '+clock(world.minutes) : world.time;
+}
+const sign = number => (number >= 0 ? '+' : '−') + Math.abs(number);
+const modifier = score => Math.floor((score - 10) / 2);
+let state, project, undo = false, pending, auth, retry, audioContext;
+const pages = document.body.hasAttribute('data-pages');
+let connecting = false;
+let rolls = [];
+for (const tag of $$('[data-icon]')) tag.innerHTML = icon(tag.dataset.icon);
+
+function button(cmd, text, glyph, css = 'plain', disabled = false) {
+  return '<button class="'+css+'" data-cmd="'+cmd+'" '+(disabled ? 'disabled' : '')+'>'+
+    (glyph ? icon(glyph,18) : '')+html(text)+'</button>';
+}
+function link(path, text, glyph) {
+  if (pages && path==='studio') return '';
+  if (pages && path==='models') return button('models',text,glyph);
+  return '<a href="./'+path+'" class="plain">'+icon(glyph,18)+html(text)+'</a>';
+}
+function selected(key) {
+  return project?.config[key].find(item => item.id === project.config.start[key]);
+}
+function combinationCount() {
+  return Object.keys(dimensions).reduce((count,key) => count * project.config[key].length,1).toLocaleString('zh-CN');
+}
+// Unrolled opening values are shown as a preview only. Active sheets come from the server.
+function preview() {
+  const { hero, story, start, rules, simulation:s } = project.config;
+  const stats = { ...hero.stats };
+  const origin = selected('origins'), past = selected('backgrounds');
+  for (const trait of [origin, past]) {
+    if (trait) stats[trait.stat] = Math.min(30, stats[trait.stat]+1);
+  }
+  const daytime = s && s.hour>=7 && s.hour<17;
+  const weather = daytime && start.weather==='晴夜' ? '晴朗' : start.weather;
+  const bonus = target => [start.gear, start.terrain, s?.shelter==='室内' ? null : weather].reduce(
+    (sum,id) => sum + (effects[id] === target ? rules.modifiers[id] : 0), 0);
+  const startTime = s ? clock(s.hour*60) : '入夜';
+  return {
+    hero: { ...hero, stats }, chapter: story.title,
+    derived: { ac: hero.ac + bonus('护甲'), initiative: modifier(stats.dex) + bonus('先攻') },
+    scene: { district: origin?.district || '雾港', place: origin?.name || '随机出生地', time: startTime,
+      weather: weather === '随机' ? '随机天气' : weather, objective: '选择开局，开始冒险' },
+  };
+}
+function welcome() {
+  const hook = selected('hooks');
+  story.innerHTML = '<div class="welcome line"><div class="face">'+icon('gm',28)+'</div><div class="voice">'+
+    '<h3>开局引子<small>'+combinationCount()+' 种组合</small></h3><h2>'+html(hook?.name || '雾港奇遇')+'</h2>'+
+    '<p>'+html(hook?.detail || '开团时由主持人根据你的来历与选择即兴展开。')+'</p>'+
+    '<p class="guide">'+(pages ? '当前可免费预览开局和角色。连接你自己的本地助手后，才能开始剧情推演。' :
+      '通过对话探索，遭遇敌人时轮流行动。选择开局后，主持人将即兴讲述第一幕。')+'</p></div></div>';
+  $('#choices').innerHTML = button('new','开启冒险','spark','gold') + link('studio','调整开局','feather') +
+    button('help','玩法说明','book');
+}
+function stats(values, detail = false) {
+  return Object.keys(statNames).map(key => {
+    const amount = values[key], mod = modifier(amount);
+    return '<div class="stat"><span>'+statNames[key]+'</span><div>'+html(amount)+
+      (detail ? '<small>'+sign(mod)+'</small>' : '')+'</div></div>';
+  }).join('');
+}
+function userLine(text) {
+  return '<div class="line"><div class="face player"></div><div class="voice"><h3 class="userName">'+
+    html(state.hero.name)+'<small>你</small></h3><p>'+html(text)+'</p></div></div>';
+}
+function resultSummary(events) {
+  const fragments = [];
+  for (const event of events) {
+    const check = event.match(/(力量|敏捷|体质|智力|感知|魅力)检定.*?· (成功|失败)/);
+    const damage = event.match(/伤害 .*? = (-?\d+)/);
+    const healed = event.match(/恢复 (\d+) HP/);
+    if (check) fragments.push(check[1]+'检定'+check[2]);
+    if (damage) {
+      const player = /· (你攻击|防御反击|临机应变)/.test(event);
+      fragments.push((player?'造成 ':'受到 ')+Math.max(1,Number(damage[1]))+' 点伤害');
+    } else if (event.endsWith('· 未命中')) fragments.push(event.includes('· 你攻击') ? '你未命中' : '对手未命中');
+    if (healed) fragments.push('恢复 '+healed[1]+' 点生命');
+    if (event.startsWith('先攻')) fragments.push(event.includes('· 你先手') ? '你先手' : '对手先手');
+    if (/^(战利品|光源失效|光源耗尽|委托阶段) · /.test(event)) fragments.push(event.split(' · ').at(-1));
+    if (event.includes('战斗胜利')) fragments.push('战斗胜利');
+  }
+  return fragments.join(' · ') || (events.some(event=>/\dd\d/.test(event)) ? '已掷骰' : '状态已更新');
+}
+function diceLines(events, index = null) {
+  if (!events.length) return '';
+  const summary = icon('dice',16)+html(resultSummary(events));
+  return index===null ? '<div class="events">'+summary+'</div>' :
+    '<button class="events" data-log="'+index+'" title="详细战斗日志">'+summary+icon('more',14)+'</button>';
+}
+function entry(turn, latest, index) {
+  return '<article class="entry">'+(turn.input ? userLine(turn.input) : '')+
+    diceLines(turn.events,index)+
+    '<div class="line"><div class="face">'+icon('gm',28)+'</div><div class="voice"><h3>地下城主'+
+    (latest ? '<span class="status">'+(state.defeated ? '已结束' : state.combat ? '你的回合' : '探索中')+'</span>' : '')+
+    '</h3><p>'+html(turn.narration)+'</p>'+
+    (turn.speech ? '<blockquote>'+(turn.speaker ? '<b>'+html(turn.speaker)+'</b>' : '')+
+      '“'+html(turn.speech.replace(/^[“「]|[”」]$/g,''))+'”</blockquote>' : '')+'</div></div></article>';
+}
+function scrollLatest() {
+  requestAnimationFrame(() => {
+    const last = story.lastElementChild;
+    if (!last) return;
+    const focus = last.querySelector('.voice:not(:has(.userName))') || last;
+    story.scrollTop += Math.max(last.getBoundingClientRect().top - 16, focus.getBoundingClientRect().bottom - story.clientHeight + 10) - story.getBoundingClientRect().top;
+  });
+}
+function render() {
+  $('#saved span').textContent = state ? '已自动保存' : '未开团';
+  $('#compose').hidden = !state || state.defeated;
+  $('#choices').replaceChildren();
+  $('[data-cmd="bag"]').disabled = $('[data-cmd="rest"]').disabled = !state;
+  const { hero, history, combat, scene, defeated, chapter, derived, world } = state || preview();
+  $('.scene').style.backgroundImage = 'url("'+backdrop()+'")';
+  try {
+    paintScene(state || {hero,scene,world:{climate:project.config.simulation.climate,
+      minutes:project.config.simulation.hour*60,weather:scene.weather}});
+  } catch (error) {
+    console.warn('像素场景绘制失败，保留原画。',error);
+  }
+  $('.scene').style.backgroundPositionY = desert() || ['旧钟楼','盐灯街'].includes(scene.district) ? '35%' : '10%';
+  const district = desert() ? '沙漠边城' : scene.district;
+  let place = scene.place.startsWith(district) ? scene.place.slice(district.length).replace(/^[ ·，—-]+/,'') : scene.place;
+  if (desert()) place ||= world?.location || locationName(scene.district);
+  const time = world ? timeLabel(world) : scene.time;
+  const values = { ...scene, district, place, time, chapter, hp:hero.hp, maxHp:hero.maxHp, name:hero.name,
+    identity:hero.ancestry+' · '+hero.role, level:'Lv. '+hero.level, ac:derived.ac, gold:hero.gold, terrain:world?.terrain };
+  $('#place').hidden = !place;
+  $('#terrain').hidden = !world?.terrain;
+  $('#timeIcon').innerHTML = icon(/清晨|白天|黄昏/.test(time) || (!state && /^(0[5-9]|1[0-8]):/.test(time)) ? 'spark' : 'moon');
+  $('.conditions').hidden = !state;
+  if (state) renderConditions();
+  for (const node of $$('[data-value]')) {
+    node.textContent = values[node.dataset.value];
+    node.title = node.textContent;
+  }
+  $('.sheetOpen').title = state ? '查看角色卡' : '预览开局角色，随机项将于开团时结算';
+  $('.objective').dataset.cmd = state ? 'journal' : 'new';
+  $('#hpBar').style.width = hero.hp / hero.maxHp * 100 + '%';
+  $('#stats').innerHTML = stats(hero.stats);
+  $('.table').classList.toggle('fighting',!!combat);
+  $('#combat').hidden = !combat;
+  if (!state) return welcome();
+  if (combat) {
+    const { round,enemy } = combat;
+    $('#combat').innerHTML = '<span>'+icon('swords')+'第 '+round+' 回合</span><div class="foe"><div class="between"><b>'+
+      html(enemy.name)+'</b><small>'+enemy.hp+' / '+enemy.maxHp+' HP</small></div><div class="bar"><div style="width:'+
+      enemy.hp/ enemy.maxHp * 100+'%"></div></div></div><button data-cmd="rules" title="详细战斗日志">'+icon('book',17)+'战斗日志</button>';
+  }
+  story.innerHTML = history.map((t,i) => entry(t,i===history.length-1,i)).join('');
+  scrollLatest();
+  input.placeholder = combat ? '描述战术、交涉，或直接选择行动…' : '描述你的行动，或说出你想说的话…';
+  if (defeated) {
+    $('#choices').innerHTML = button('undo','回退上一步','undo','plain',!undo)+button('new','另开新团','spark','gold');
+  } else {
+    const suggestions = combat ? Object.entries(combatLabels).map(([kind,text])=>({kind,text})) : state.choices;
+    suggestions.forEach(({ kind,text }, index) => {
+      const el = document.createElement('button');
+      el.className = 'suggestion';
+      el.dataset.kind = kind;
+      el.innerHTML = icon(kinds[kind] || 'spark',18)+html(text);
+      el.disabled = combat && !state.allowed.includes(kind);
+      el.addEventListener('click', () => {
+        if (combat && kind === 'stunt') return stunt();
+        play(combat ? {type:'quick', kind} : {type:'choice', index}, text);
+      });
+      $('#choices').appendChild(el);
+    });
+  }
+}
+
+async function request(path, data, signal, report) {
+  if (pages) return (await import('./browser.js')).api(path,data,signal,report);
+  const options = data === undefined ? undefined : {
+    method:'POST', signal,
+    headers:{'Content-Type':'application/json','X-Harbor':'1','Accept':'application/x-ndjson'},
+    body:JSON.stringify(data),
+  };
+  const res = await fetch('./api/'+path, options);
+  if (res.headers.get('content-type')?.startsWith('application/x-ndjson')) {
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const {value,done} = await reader.read();
+      if (done) throw new Error('推演连接中断。');
+      buffer += value;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        const data = JSON.parse(line);
+        if (data.phase) report(data.events);
+        else if (data.error) throw Object.assign(new Error(data.error),{status:data.status});
+        else return data;
+      }
+    }
+  }
+  const body = await res.json();
+  if (!res.ok) throw Object.assign(new Error(body.error), { status:res.status });
+  return body;
+}
+async function load() {
+  const view = await request('table');
+  if (!view.state || !project) project = await request('project');
+  ({ state, undo } = view);
+  render();
+  if (view.busy && !pending) {
+    message('另一张冒险桌正在推演，完成后将同步进度。');
+    setTimeout(() => { if (!pending) refresh(); }, 2000);
+  }
+}
+async function refresh() {
+  message();
+  try { await load(); }
+  catch {
+    $('#saved span').textContent = '未连接';
+    if (!project && !state) {
+      story.innerHTML = '<div class="welcome"><h2>雾港回声</h2><p>'+
+        (pages ? '当前浏览器未能加载冒险桌或本地存档。请确认允许本站保存数据，然后重新加载页面。' :
+          '尚未连接冒险桌。服务恢复后可在此继续冒险。')+'</p></div>';
+    }
+    message(pages ? '无法读取浏览器存档。' : '无法读取存档，请确认冒险桌服务正在运行。','refresh','重试');
+  }
+}
+async function models() {
+  if (!pages) return location.assign('./models');
+  if (pending || connecting) return;
+  connecting=true;
+  const returnToDialog=modal.open;
+  if (returnToDialog) modal.close();
+  try {
+    const browser = await import('./browser.js');
+    await browser.connect();
+    await checkLogin();
+  } catch (error) {
+    message(error.message || '本地助手连接失败。','models','重新连接');
+  } finally {
+    connecting=false;
+    if (returnToDialog && !modal.open) modal.showModal();
+  }
+}
+async function checkLogin() {
+  try { auth = await request('auth'); }
+  catch { auth = { ready:false, message:pages ? '尚未连接本地助手。' : '无法连接冒险桌服务。' }; }
+  if (pages) {
+    const start = $('#modal [data-cmd="start"]');
+    if (start) {
+      start.innerHTML=icon(auth.ready?'spark':'settings',18)+(auth.ready?'开始冒险':'连接本地助手');
+      $('#modal [data-cmd="models"]').hidden=!auth.ready;
+    }
+    if (auth.ready && $('#notice [data-cmd="models"]')) message();
+  }
+  if (!auth.ready && !pending && notice.hidden) message(auth.message,'models','模型接入');
+  for (const el of $$('[data-auth]')) el.textContent = auth.message;
+}
+function message(text, cmd, label) {
+  notice.hidden = !text;
+  notice.classList.toggle('pending', !!pending && cmd==='cancel');
+  notice.innerHTML = text ? '<span>'+html(text)+'</span>'+(cmd ? button(cmd,label,null,'') : '') : '';
+}
+function resize() {
+  input.style.height = 'auto';
+  input.style.height = Math.min(100,input.scrollHeight)+'px';
+}
+async function play(action, text='') {
+  if (pending || connecting) return;
+  const inventoryAction = ['equip','equipment'].includes(action.type);
+  const localAction = inventoryAction || action.type==='undo';
+  if (pages && !localAction) {
+    await checkLogin();
+    if (pending || connecting) return;
+    if (!auth?.ready) return models();
+  }
+  modal.close();
+  retry = null;
+  pending = new AbortController();
+  const revision = state?.revision ?? null;
+  let reopenBag = false;
+  const start = Date.now();
+  let stage = localAction ? '正在更新团档' : action.type==='start' ? '主持人正在准备开场' : '主持人正在推演';
+  const tick = () => message(stage+' · '+Math.floor((Date.now()-start)/1000)+' 秒','cancel','取消');
+  const timer = setInterval(tick,1000);
+  $('#saved span').textContent = localAction ? '保存中' : '推演中';
+  tick();
+  if (text) {
+    story.insertAdjacentHTML('beforeend','<article class="entry">'+userLine(text)+'</article>');
+    scrollLatest();
+  }
+  $('#choices').hidden = true;
+  $('#send').disabled = input.disabled = true;
+  try {
+    const data = await request('turn',{ ...action,revision },pending.signal,events => {
+        stage = events.some(event=>/\dd\d/.test(event)) ? '已掷骰，主持人正在推演后果' : '主持人正在推演';
+        tick();
+        story.lastElementChild.insertAdjacentHTML('beforeend',diceLines(events));
+        scrollLatest();
+      });
+    ({ state,undo } = data);
+    if (!inventoryAction) input.value = '';
+    resize();
+    message();
+    if (action.type==='start') rolls = [];
+    reopenBag = inventoryAction;
+  } catch (err) {
+    clearInterval(timer);
+    if (pages && (err.status===401 || err.status===403)) {
+      auth = {ready:false,message:err.message};
+      message(err.message,'models','模型接入');
+    } else if (err.name==='AbortError' || !err.status || err.status===409) {
+      await load().catch(()=>{});
+      if (err.name==='AbortError') message('已停止等待。','refresh','同步进度');
+      else if (pages && !err.status) message(err.message || '请检查本地助手是否已启动。','models','模型接入');
+      else message(err.status ? err.message : '与冒险桌的连接中断。','refresh','同步进度');
+    } else if (err.status === 400) {
+      message(err.message,'help','操作说明');
+    } else {
+      retry = () => play(action,text);
+      message(err.message,'retry','重试');
+    }
+  } finally {
+    clearInterval(timer);
+    pending = null;
+    $('#choices').hidden = false;
+    $('#send').disabled = input.disabled = false;
+    render();
+    if (pages && !localAction) checkLogin();
+    if (reopenBag) bag(bagTab);
+    if (!modal.open && !$('#compose').hidden && innerWidth>850) input.focus({preventScroll:true});
+  }
+}
+input.addEventListener('input',resize);
+input.addEventListener('keydown',e=>{
+  if (e.key==='Enter' && !e.shiftKey && !e.isComposing && e.keyCode!==229) {
+    e.preventDefault(); $('#compose').requestSubmit();
+  }
+});
+$('#compose').addEventListener('submit',e=>{
+  e.preventDefault();
+  const text = input.value.trim();
+  if (text) play({ type:'say',text },text);
+  else input.focus();
+});
+
+function show(title,content,mode='') {
+  $('#modalTitle').textContent = title;
+  modal.className = mode;
+  $('#modalBody').innerHTML = content;
+  if (!modal.open) modal.showModal();
+  $('#modalBody').scrollTop = 0;
+}
+function details(title,body) {
+  return '<section class="topic"><h3>'+title+'</h3>'+body+'</section>';
+}
+function journal() {
+  if (!state) return show('冒险日志','开团后将自动记录冒险。');
+  const clues = state.history.filter(item=>item.clue);
+  const w = state.world;
+  show('冒险日志',
+    details('当前目标',html(state.scene.objective))+
+    (w.stage ? details('委托 · '+html(w.stage),'<p>有效线索 '+w.leads+'　信任 '+w.trust+'</p>'+
+      (w.resolved ? '' : '<p class="muted">智力或感知检定成功、战斗胜利可获得有效线索。魅力检定成功或交涉停战会提升信任。至少 3 条有效线索与 1 点信任时可尝试 <code>/提交证据</code>。</p>'+
+        (w.leads>=3 && w.trust>=1 && !state.combat && !state.defeated && !pending ? button('proof','提交证据','scroll') : ''))) : '')+
+    details('已知线索',clues.map(t=>'<p>'+icon('spark',15)+' '+html(t.clue)+'</p>').join('') || '探索时发现的线索会记录在这里。')+
+    details('旅途记录',[...state.history].reverse().map(t=>'<details><summary>'+html(t.input||'序章 · '+t.place)+
+      '</summary><p>'+html(t.narration)+'</p>'+(t.speech ? '<p>'+html(t.speaker)+' “'+html(t.speech)+'”</p>' : '')+
+      (t.events.length ? '<p class="muted">'+html(resultSummary(t.events))+'</p>' : '')+'</details>').join(''))+
+    '<div class="buttonRow">'+button('rules','详细战斗日志','dice')+button('download','导出文字记录','download')+'</div>');
+}
+function download() {
+  const content = state.history.map(t=>[t.place,t.input && state.hero.name+'　'+t.input,t.events.length && resultSummary(t.events),t.narration,
+    t.speech && t.speaker+'　“'+t.speech+'”',t.clue].filter(Boolean).join('\n')).join('\n\n');
+  const a = document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+content],{type:'text/plain;charset=utf-8'}));
+  a.download='雾港回声-'+state.hero.name+'-冒险日志.txt';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function map() {
+  const disabled = !state || state.combat || state.defeated || pending;
+  const desertPath = '<svg class="route" viewBox="0 0 800 460" aria-hidden="true"><path d="M144 186Q232 210 348 306T590 260Q532 210 514 94" stroke="#ffdeb0" stroke-width="3" stroke-dasharray="8 7" fill="none"/></svg>';
+  show((desert() ? '沙漠边城' : '雾港')+' · 区域地图','<div class="chart'+(desert()?' desert':'')+'">'+(desert()?desertPath:'')+mapNodes.map(([name,x,y],i)=>{
+    const active = name===state?.scene.district;
+    return '<button data-dest="'+i+'" style="left:'+x+'%;top:'+y+'%" '+(active ? 'class="here"' : '')+
+      (disabled || active ? ' disabled' : '')+'>'+(active ? icon('pin',14) : '')+locationName(name)+'</button>';
+  }).join('')+'</div><p>'+(state ? '当前位置　'+html(state.scene.place)+'　' : '')+
+    (disabled ? '探索时可以前往其他区域。' : '选择地标可将路线填入对话框，发送后行动。')+'</p>','wide');
+}
+function panorama() {
+  show(desert() ? '沙漠边城' : state?.scene.district || '雾港全景',
+    '<div id="fullView"><div id="pixelPanorama"></div><img hidden class="full" src="'+backdrop()+'" alt="场景原画">'+
+    '<div class="buttonRow panoramaTools">'+button('art','查看原画','map')+
+    (document.fullscreenEnabled ? button('fullscreen','全屏','expand') : '')+'</div></div>','wide view');
+  const node = $('#pixelPanorama');
+  node.style.backgroundImage = 'url("'+backdrop()+'")';
+  try {
+    mountPanorama(node);
+    const canvas = node.querySelector('canvas');
+    if (canvas?.height) node.style.aspectRatio = canvas.width+' / '+canvas.height;
+  }
+  catch { node.hidden = true; $('#fullView img').hidden=false; $('[data-cmd="art"]').hidden=true; }
+}
+function switchArt() {
+  const node = $('#pixelPanorama');
+  node.hidden = !node.hidden;
+  $('#fullView img').hidden = !node.hidden;
+  $('[data-cmd="art"]').innerHTML = icon('map',18)+(node.hidden ? '查看像素场景' : '查看原画');
+}
+async function fullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await $('#fullView').requestFullscreen();
+  } catch { $('[data-cmd="fullscreen"]').hidden = true; }
+}
+document.addEventListener('fullscreenchange',()=>{
+  const control = $('[data-cmd="fullscreen"]');
+  if (control) control.innerHTML=icon('expand',18)+(document.fullscreenElement ? '退出全屏' : '全屏');
+});
+function character() {
+  if (!state && !project) return refresh();
+  const { hero:h, derived:d } = state || preview();
+  const origin = state ? state.origin : selected('origins')?.name || '随机';
+  const past = state ? state.past : selected('backgrounds')?.name || '随机';
+  show(state ? '角色卡' : '角色预览',
+    '<div class="mini"><img src="./art/ranger.png" alt="冒险者插画"><div><h3>'+html(h.name)+' · '+h.level+' 级</h3>'+
+    html(h.ancestry+' · '+h.role)+'<div class="muted">生命 '+h.hp+' / '+h.maxHp+'　护甲 '+d.ac+'</div></div></div>'+
+    '<div class="statGrid">'+stats(h.stats)+'</div>'+
+    details('角色来历','<p>出生地　'+html(origin)+'<br>经　历　'+html(past)+'</p>'+
+      (state?.background ? '<p class="bio">'+html(state.background)+'</p>' : '')+
+      (state ? '<p class="muted">'+html(state.world.gear)+' · '+html(effects[state.world.gear])+'　'+
+        h.gold+' 金币　'+h.potions+' 瓶药水</p>' : '<p class="muted">预览只计入已选项，随机属性与饰品在开团后确定。</p>'))+
+    '<div class="buttonRow">'+ (state ? button('bag','背包','bag')+button('rest','短休','camp')+button('rules','详细战斗日志','swords')
+      : button('new','开启冒险','spark','gold')+link('studio','编辑角色','feather'))+'</div>');
+}
+function settings() {
+  const session = details('剧情主持人','<p data-auth>'+html(auth?.message||'正在检查模型…')+'</p>'+
+    '<p class="muted">开团、探索和战斗每次调用一次剧情模型。随请求发送设定、来历、行动、近期记录、线索与结算。掷骰、换装和回退由本地处理。</p>'+
+    '<div class="buttonRow">'+link('models','模型接入','settings')+link('studio','工程工坊','feather')+'</div>');
+  show('冒险桌设置',session+
+    details(pages?'浏览器存档':'本地存档',(pages ? '<p>进度只保存在当前设备的这个浏览器中。清除站点数据会移除存档。</p>' : '')+
+    '<p class="muted">每次行动后自动保存。可回退最近一次操作，已使用的额度不会退回。</p>'+
+    (!pages && state ? '<p>当前团使用工程 v'+state.projectVersion+'，新配置从下次开团生效。</p>' : '')+
+    '<div class="buttonRow">'+button('undo','回退一步','undo','plain',!undo||pending)+button('new','新冒险','spark','plain',!!pending)+'</div>')+
+    '<div class="buttonRow">'+button('help','玩法说明','book')+button('character','角色卡','scroll')+
+    (state ? button('rules','详细战斗日志','swords') : '')+'</div>');
+  checkLogin();
+}
+function help() {
+  show('玩法说明',
+    details('自由探索','<p>输入动作或台词，按 Enter 发送，Shift + Enter 换行。点建议会直接行动，点地图地标可先填写路线。</p>'+
+      '<p>明确要求掷骰可输入 <code>/检定 感知 聆听木板下的动静</code>。只想说话可输入 <code>/对话</code> 加内容。自由掷骰不影响团档。</p>')+
+    details('时间、光源与情绪','<p>战斗外可用 <code>/等待</code> 推进时间，<code>/进入室内</code> 或 <code>/走到室外</code> 改变环境，<code>/平复</code> 或 <code>/怒吼</code> 调整情绪。</p>'+
+      '<p>背包中可点燃或熄灭火把。室外暴雨会熄灭普通火把，魔法火把不受影响。点击场景上的光照与情绪，查看气候、时间、职业、装备等因素对本次判定的影响。</p>')+
+    details('推进委托','<p>智力或感知检定成功、战斗胜利可以获得有效线索。魅力检定成功或交涉停战会提升信任。积累至少 3 条有效线索、1 点信任后，在战斗外输入 <code>/提交证据</code> 尝试完成委托。</p>')+
+    details('回合战斗','<p>输入 <code>/迎战</code> 遭遇当地敌人。先攻决定行动顺序，敌人自动行动，每次停在你的回合。</p>'+
+      '<p>可选攻击、防御、战技、观察、药水、交涉或撤离。观察需要一回合。输入 <code>/战技 力量 推翻木箱</code> 可指定战技属性。无法识别的动作不会消耗回合。</p>')+
+    details('检定','<p>规则系统掷骰并完成结算，主持人根据结果推演剧情。点击场景上的书本图标可查看详细战斗日志。</p>')+
+    (state ? button('rules','详细战斗日志','swords') : link('studio','查看工程规则','feather')));
+}
+function effect(name) {
+  return effects[name] ? effects[name]+' '+sign(state.rules.modifiers[name]) : '无修正';
+}
+function torchStatus(w) {
+  if (w.light === '魔法火把') return w.light;
+  if (w.light === '普通火把') return '普通火把 · 剩余 '+w.lightLeft+' 分钟';
+  return '无';
+}
+const statusSymbols = {
+  sun:'<circle cx="12" cy="12" r="4.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+  rain:'<path d="M6 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 1 7H6Zm2 3-2 4m8-4-2 4m8-4-2 4"/>',
+  fire:'<path d="M7 12C5 9 9 7 8 4q3 1 3 4 4-3 2-6 8 5 4 10M6 13h12l-2 3H8Zm4 4 1 5h2l1-5"/>',
+  shadow:'<path d="M3 11q8-10 18 0M2 5l20 14M3 12q8 10 18 0"/><circle cx="12" cy="11" r="3"/>',
+  anger:'<path d="M3 5l9 6 9-6-2 9-5 2 3-5-5 3-5-3 3 5-5-2Zm5 15 4-2 4 2"/>',
+  heart:'<path d="M11 21 4 14C-2 7 7 0 12 6c5-6 14 1 8 8l-7 7M13 5l-3 5 4 2-3 5"/>',
+  pressure:'<path d="M5 3h14M5 21h14M7 3v5l4 4-4 4v5M17 3v5l-4 4 4 4v5M9 7h6l-3 3Zm0 11h6l-3-3Z"/>',
+  plains:'<path d="M2 16h20M5 19h14M5 16a7 7 0 0 1 14 0M12 3v3m6 2 2-2M6 8 4 6"/>',
+  gem:'<path d="M4 3l6 5m10-5-6 5M12 7l6 6-6 8-6-8Zm0 4v5"/>',
+  leaf:'<path d="M4 18Q1 4 21 3q-2 20-17 15Zm-2 4L16 8M9 16v-5"/>',
+  star:'<path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Zm6 16 2 2M4 4l2 2M4 20l2-2M18 6l2-2"/>',
+  feather:'<path d="M3 21 17 7M5 18l1-7 7-7q7-5 7 4l-3 5-4 1 1 2-3 2Z"/>',
+};
+function sigil(glyph) {
+  if (!statusSymbols[glyph]) return icon(glyph,17);
+  return '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+statusSymbols[glyph]+'</svg>';
+}
+function conditionsList() {
+  const {world:w,derived:d,hero:h} = state;
+  const effectsByStatus = new Map();
+  for (const {source,key,value} of d.breakdown || []) {
+    if (!effectsByStatus.has(source)) effectsByStatus.set(source,[]);
+    const helpful = key==='pressure' ? value<0 : value>0;
+    effectsByStatus.get(source).push({helpful,label:effectLabels[key] || key});
+  }
+  const result = [];
+  function add(name,glyph,sources,meaning,neutral='neutral') {
+    const effects = sources.flatMap(key=>effectsByStatus.get(key) || []);
+    for (const source of sources) effectsByStatus.delete(source);
+    const gains = effects.filter(e=>e.helpful).map(e=>e.label);
+    const losses = effects.filter(e=>!e.helpful).map(e=>e.label);
+    const info = [gains.length ? '提升'+[...new Set(gains)].join('、') : '',
+      losses.length ? '降低'+[...new Set(losses)].join('、') : ''].filter(Boolean).join('，');
+    const tone = gains.length ? (losses.length?'mixed':'good') : losses.length?'bad':neutral;
+    result.push({name,glyph,tone,meaning:glyph==='pressure' ? '敌方更具威胁' : info || meaning});
+  }
+  if (h.hp*4<=h.maxHp) add('重伤','heart',['重伤'],'剩余生命较少','bad');
+  if (w.mood && w.mood!=='沉着') add(w.mood,w.mood==='愤怒'?'anger':w.mood==='恐惧'?'heart':'star',[w.mood],'当前情绪');
+  if (w.light && w.light!=='无') add(w.light,'fire',['魔法火光 · 破雾'],'提供明亮照明','good');
+  else if (d.light==='明亮') add('明亮','sun',[],'视野清晰');
+  else if (d.light) add(d.light,'shadow',[d.light],'视野受限','bad');
+  const weatherGlyph = {暴雨:'rain',微风:'fog',浓雾:'fog',晴夜:'moon',晴朗:'sun'}[w.weather] || 'fog';
+  add(w.weather,weatherGlyph,[w.weather,'雨中湿滑','沙漠烈日','沙地强反光','雨中栈桥'],w.outdoors?'当前天气':'室内已遮蔽天气影响');
+  if (w.pressure) add('危机逼近','pressure',['剧情压力','危机逼近'],'敌方更具威胁','bad');
+  if (w.light && w.light!=='无' && d.light && d.light!=='明亮') add(d.light,'shadow',[d.light],'视野受限','bad');
+  for (const source of [...effectsByStatus.keys()]) {
+    const glyph = source===w.gear?'gem':source==='开阔地'?'plains':/日照|日神/.test(source)?'sun': /负重|超载/.test(source)?'bag': /掩护|战士|护/.test(source)?'shield':
+      /证据|信任|失信/.test(source)?'book':/游侠|牧师|法师|诗人/.test(source)?'feather':'star';
+    add(source,glyph,[source],'当前装备或环境的影响');
+  }
+  if (w.mood==='沉着') add(w.mood,'leaf',[],'保持冷静');
+  return result;
+}
+function renderConditions() {
+  const badges = conditionsList().slice(0,5).map(({name,glyph,tone,meaning},index)=>{
+    const hint=html(name+' · '+meaning);
+    return '<button class="badge '+tone+'" data-status="'+index+'" title="'+hint+'" aria-label="'+hint+'">'+sigil(glyph)+'</button>';
+  }).join('');
+  $('.conditions').innerHTML=badges+'<button class="badge logIcon" data-cmd="rules" title="详细战斗日志" aria-label="详细战斗日志">'+icon('book',17)+'</button>';
+}
+function statusPanel(index) {
+  const rows = conditionsList();
+  if (index>0) rows.unshift(...rows.splice(index,1));
+  show('当前状态',environmentInfo(state.world,state.derived)+
+    '<div class="statusDetails">'+rows.map(({glyph,tone,name,meaning})=>'<div><span class="badge '+tone+'">'+
+      sigil(glyph)+'</span><div><b>'+html(name)+'</b><div class="muted">'+html(meaning)+'</div></div></div>').join('')+'</div>'+
+    button('rules','详细战斗日志','book'));
+}
+function environmentInfo(w, d) {
+  if (!w.climate) return '';
+  const fields = [
+    ['气候', w.climate], ['环境', w.outdoors ? '室外' : '室内'], ['光照', d.light],
+    ['天气', w.weather], ['地形', w.terrain], ['情绪', w.mood],
+    ['信任', w.trust], ['线索', w.leads], ['剧情压力', w.pressure],
+  ];
+  return details('第 '+w.day+' 天 · '+html(timeLabel(w)),
+    '<div class="environment">'+fields.map(([label,value])=>'<div><small>'+label+'</small>'+html(value)+'</div>').join('')+
+    '</div><p class="muted">地点　'+html(w.location || w.district)+'<br>光源　'+html(torchStatus(w))+
+    '<br>饰品　'+html(w.gear)+(w.stage ? '<br>委托　'+html(w.stage) : '')+'</p>');
+}
+function adjustmentList(w, d) {
+  if (!d.breakdown) {
+    return [w.weather,w.terrain,w.gear].map(name=>'<div>'+html(name)+'<b>'+effect(name)+'</b></div>').join('');
+  }
+  return d.breakdown.map(({source,key,value})=>
+    '<div class="effective"><span>'+html(source)+'</span><b>'+html(effectLabels[key] || key)+'</b>'+
+    '<strong class="'+(value<0?'cost':'')+'">'+sign(value)+'</strong></div>'
+  ).join('') || '<p class="muted">当前没有额外修正。</p>';
+}
+function adjustments(...keys) {
+  return (state.derived.breakdown || []).reduce((n,entry)=>keys.includes(entry.key) ? n + entry.value : n, 0);
+}
+function comparisonPanel(item) {
+  const switchLabel=item.worn?'卸下':'穿戴';
+  return details('装备对比 · '+html(item.name),
+    (item.armor ? '<div>基础护甲 '+item.armor+' · '+(item.dexCap===0?'不计敏捷':item.dexCap===10?'完整敏捷调整':'敏捷上限 '+item.dexCap)+'</div>' : '')+
+    (item.minStr ? '<div>力量要求 '+item.minStr+'</div>' : '')+
+    (Object.keys(item.effects).length ? '<div>物品效果　'+compareChanges(item.effects)+'</div>' : '')+
+    '<div>'+switchLabel+'后净变化　'+(item.delta===null?'未满足力量要求':compareChanges(item.delta))+'</div>'+
+    '<p class="muted">已计入同部位替换与同名效果。穿戴不会自动同调。</p>'+
+    '<button class="plain" data-tab="'+bagTab+'">返回背包</button>');
+}
+function rules(index, item) {
+  if (!state) return help();
+  const { hero:h, world:w, derived:d, rules:r, combat } = state;
+  const tier = r.tiers[d.tier-1], enemy = combat?.enemy;
+  const m = d.modifiers;
+  const check = (key, bonus) => sign(modifier(h.stats[key]) + bonus + adjustments(key));
+  const history = state.history.map((turn,i)=>({turn,i})).filter(({turn})=>turn.events.length).reverse();
+  const focus = Number.isInteger(index) ? index : history[0]?.i;
+  const selectedIndex = history.findIndex(({i})=>i===focus);
+  if (selectedIndex>0) history.unshift(...history.splice(selectedIndex,1));
+  const records = history.map(({turn,i})=>'<details '+(i===focus?'open':'')+'><summary>第 '+(i+1)+' 步 · '+
+    html(turn.input || turn.place)+'</summary>'+turn.events.map(event=>'<p>'+html(event)+'</p>').join('')+'</details>');
+  show('详细战斗日志',
+    (item ? comparisonPanel(item) : '')+
+    details('掷骰记录',(records[0] || '<p class="muted">尚未发生检定。</p>')+
+      (records.length>1 ? '<details><summary>其余 '+(records.length-1)+' 项记录</summary>'+records.slice(1).join('')+'</details>' : ''))+
+    details('当前属性与调整值','<div class="statGrid">'+stats(h.stats,true)+'</div><p>先攻 '+sign(d.initiative)+'　护甲 '+d.ac+'</p>')+
+    environmentInfo(w,d)+
+    details('修正来源','<div class="ruleList">'+adjustmentList(w,d)+'</div>'+
+      (state.pace ? '<p class="muted">进度 '+w.steps+' 步，每 '+state.pace+' 步剧情压力升一级，最高 2 级。每 '+state.weatherEvery+' 步天气变化。</p>' : ''))+
+    details((enemy ? '交战中' : '当地对手')+' · '+html(d.enemy),
+      '<p>强度 '+d.tier+'　生命 '+(enemy?.hp ?? tier.hp)+' / '+tier.hp+'　护甲 '+(enemy?.ac ?? tier.ac)+'　检定 DC '+d.dc+
+      '<br>先攻 1d20 '+sign(d.tier)+'　攻击 1d20 '+sign(d.enemyAttack)+'<br>伤害 1d'+tier.die+' '+sign(tier.damage)+'</p>')+
+    details('你的行动',
+      '<p>先攻 1d20 '+sign(d.initiative)+'　护甲 '+d.ac+
+      '<br>攻击 1d20 '+sign(d.attack)+'　伤害 1d'+r.attackDie+' '+sign(d.damage)+
+      '<br>防御时护甲 '+(d.ac+r.guardBonus)+'　反击 1d'+r.guardDie+' '+sign(2+m.damage)+
+      '<br>战技检定修正 '+sign(m.stunt)+'　成功造成 2d'+r.stuntDie+' '+sign(3+m.damage)+
+      '<br>交涉 1d20 '+check('cha',m.parley)+'　撤离 1d20 '+check('dex',m.flee)+
+      '<br>药水恢复 2d4 '+sign(2+adjustments('heal'))+'　短休恢复 2d8 '+sign(modifier(h.stats.con)+adjustments('heal'))+'</p>'+
+      '<p class="muted">数值已计入装备和环境。攻击达到护甲即命中，自然 1 必失，骰面达到 '+r.critical+' 触发重击，伤害骰翻倍。防御时对手未命中则反击。交涉或撤离成功可结束战斗。</p>')+
+    details('战技检定 · DC '+d.dc,'<div class="environment">'+Object.entries(statNames).map(([key,name])=>
+      '<div><small>'+name+'</small>1d20 '+check(key,m.stunt)+'</div>').join('')+'</div>')+
+    details('探索检定 · DC '+d.dc,'<div class="environment">'+Object.entries(statNames).map(([key,name])=>
+      '<div><small>'+name+'</small>1d20 '+check(key,adjustments('check'))+'</div>').join('')+'</div>')+
+    '<div class="buttonRow">'+button('help','玩法说明','book')+button('bag','查看背包','bag')+'</div>');
+}
+function stunt() {
+  show('战技','<p>选择检定属性，再补充行动描述。发送时消耗本回合。</p>'+
+    '<div class="statGrid">'+Object.entries(statNames).map(([key,name])=>
+      '<button class="plain" data-stunt="'+key+'">'+name+' '+state.hero.stats[key]+'</button>').join('')+
+    '</div><p class="muted">战技成功时对敌人造成伤害。选择适合当前环境的做法。</p>');
+}
+function torchControls(w) {
+  if (!w.light) return '';
+  const locked = state.defeated || pending || (state.combat && !state.allowed.includes('light'));
+  return details('照明 · '+html(state.derived.light),
+    '<p>当前光源　'+html(torchStatus(w))+'</p>'+
+    '<div class="torchRow"><span>普通火把　× '+w.torches+'</span>'+
+      button('torch','点燃普通火把','camp','plain',locked || w.torches<=0 || w.light==='普通火把')+'</div>'+
+    '<div class="torchRow"><span>魔法火把　'+(w.magicTorch ? '已拥有' : '未获得')+'</span>'+
+      button('magicTorch','点燃魔法火把','spark','plain',locked || !w.magicTorch || w.light==='魔法火把')+'</div>'+
+    (w.light!=='无' ? '<p>'+button('snuff','熄灭火把',null,'plain',locked)+'</p>' : '')+
+    (w.outdoors && w.weather==='暴雨' ? '<p class="warning">室外暴雨会立即熄灭普通火把并消耗一支。</p>' : '')+
+    '<p class="muted">切换光源耗时 1 分钟，战斗中会占用一回合。熄灭普通火把会损失剩余燃烧时间。</p>');
+}
+let bagTab = 'gear', selectedSlot = '头部';
+const slotPaths = {
+  头部:'M3 15V6H5V4H8V2H12V4H15V6H17V15H15V18H12V12H8V18H5V15ZM5 9H15M10 4V9',
+  肩背:'M8 3H12V5H15V8H16V12H18V16H15V18H12V16H8V18H4V16H2V13H4V8H5V5H8ZM5 6H15M8 9V13H7M12 9V14H13',
+  躯干:'M3 3H7V5H13V3H17V7H15V15H13V17H7V15H5V7H3ZM6 5V9H9V11H11V9H14V5M9 14H11',
+  腕部:'M5 3H15V6H14V14H15V17H5V14H6V6H5ZM6 6H14M6 14H14M9 9H11V11H9Z',
+  双手:'M4 15V12H2V8H4V9H6V4H8V6H9V2H11V5H12V3H14V7H15V5H17V12H15V14H14V18H6V15ZM6 14H14M6 16H14',
+  腰部:'M2 6H18V14H2ZM7 5H13V15H7ZM9 8H11V12H9ZM3 10H5M15 10H17',
+  足部:'M4 3H13V6H12V12H15V13H17V17H3V14H4V7H3V3ZM4 7H12M4 10H12M3 15H17',
+  指环:'M8 6H6V8H4V14H6V16H8V18H12V16H14V14H16V8H14V6H12M6 7V4H8V2H12V4H14V7H12V9H8V7ZM8 4H12',
+};
+function slotIcon(slot) {
+  return '<svg viewBox="0 0 20 20" width="28" height="28" aria-hidden="true"><path d="'+
+    slotPaths[slot]+'" fill="currentColor" fill-opacity=".17" stroke="currentColor" stroke-width="1.2"/></svg>';
+}
+function inventorySummary(eq) {
+  const used = Math.min(100,eq.weight/eq.capacity*100);
+  return '<div class="loadout"><div class="loadMeter"><div class="between"><span>'+html(eq.burden)+'</span>'+
+    '<span>'+eq.weight+' / '+eq.capacity+' 磅</span></div><div role="meter" aria-label="负重" aria-valuenow="'+used+'" aria-valuemin="0" aria-valuemax="100">'+
+    '<div style="width:'+used+'%"></div></div></div><span class="bond">同调 '+eq.attuned.length+' / '+eq.attuneLimit+
+    Array.from({length:eq.attuneLimit},(_,i)=>'<i class="'+(i<eq.attuned.length?'filled':'')+'"></i>').join('')+
+    '</span><span class="inline">'+icon('coin',17)+state.hero.gold+'</span></div>';
+}
+function compareChanges(values) {
+  const entries=Object.entries(values).filter(([,value])=>value);
+  return entries.length ? entries.map(([key,value])=>
+    '<span class="change '+(value<0?'loss':'')+'">'+html(effectLabels[key] || key)+' '+sign(value)+'</span>').join('') : '无变化';
+}
+function equipmentItem(item, eq) {
+  const locked = state.combat || state.defeated || pending;
+  const full = eq.attuned.length>=eq.attuneLimit;
+  const control = (op,label,blocked,primary=false) => '<button class="'+(primary?'gold':'plain')+
+    '" data-item="'+html(item.id)+'" data-op="'+op+'" '+(blocked || locked ? 'disabled' : '')+'>'+label+'</button>';
+  const replacement = !item.worn && eq.items.find(other=>other.slot===item.slot && other.worn);
+  const switchLabel = item.worn ? '卸下' : replacement ? '替换' : '穿戴';
+  const bondLabel = item.attuned ? '解除同调' : full ? '同调已满' : '同调';
+  const traits = Object.entries(item.effects).filter(([,v])=>v).map(([key,value])=>
+    (value>0 ? '增强' : '削弱')+effectLabels[key]);
+  if (item.armor) traits.unshift('替换基础护甲');
+  if (item.group) traits.push(html(item.group)+'组');
+  if (item.attuned) traits.push('已同调');
+  if (item.attune && !item.attuned) traits.push('需同调');
+  const status = item.worn ? (item.active?'穿戴中':'穿戴未生效') : '背包中';
+  const reason = item.reason && item.reason!=='尚未同调' ? '<div class="warning">'+html(item.reason)+'</div>' : '';
+  return '<article class="itemCard'+(item.worn?' worn':'')+'" data-rarity="'+html(item.rarity)+'">'+
+    '<div class="itemName"><div class="itemMark">'+slotIcon(item.slot)+'</div><div><h3>'+html(item.name)+'</h3>'+
+    '<small>'+item.slot+'　'+item.rarity+'　'+item.weight+' 磅</small></div><b>'+status+'</b></div>'+
+    '<div class="flavor">'+html(item.description)+'</div>'+
+    (traits.length ? '<div class="traits">'+traits.join(' · ')+'</div>' : '')+reason+
+    (replacement ? '<div class="muted">替换 '+html(replacement.name)+'</div>' : '')+
+    '<button class="plain" data-compare="'+html(item.id)+'">'+icon('book',15)+'详细战斗日志 · 装备对比</button>'+
+    '<div class="buttonRow">'+control(item.worn?'remove':'wear',switchLabel,item.delta===null,!item.worn)+
+    (item.attune?control(item.attuned?'release':'attune',bondLabel,!item.attuned && full):'')+'</div></article>';
+}
+function equipmentPage(eq) {
+  const slotSelector=eq.slots.map(slot=>{
+    const candidates = eq.items.filter(item=>item.slot===slot);
+    const active = candidates.find(item=>item.worn);
+    const selected = slot===selectedSlot;
+    const title = active?.name || (candidates.length ? '可穿戴 '+candidates.length+' 件' : '暂无物品');
+    return '<button class="slot" data-slot="'+slot+'" aria-pressed="'+selected+'" title="'+html(title)+'">'+
+      slotIcon(slot)+'<span>'+slot+'<small>'+html(title)+'</small></span>'+
+      (active?'<i class="'+(active.active?'active':'dormant')+'"></i>':'')+'</button>';
+  }).join('');
+  const forBond = bagTab==='attune';
+  const items=eq.items.filter(i=>forBond ? i.attune : i.slot===selectedSlot).sort((a,b)=>
+    forBond ? Number(b.attuned)-Number(a.attuned) : Number(b.worn)-Number(a.worn));
+  return (state.combat || state.defeated ? '<p class="warning">当前只能查看装备。战斗外且角色未倒地时可调整。</p>' : '')+
+    (forBond ? '<p class="muted">同调后仍需穿戴才会生效。卸下物品会保留同调，解除同调才能腾出名额。</p>' : '')+
+    '<div class="kitLayout'+(forBond?' bonds':'')+'">'+(forBond?'':'<div class="slots" aria-label="装备部位">'+slotSelector+'</div>')+
+    '<div class="itemList">'+(items.map(item=>equipmentItem(item,eq)).join('') ||
+      '<p class="muted">'+(forBond?'暂时没有可同调的物品。':'此部位尚无装备。')+'</p>')+'</div></div>'+
+    '<details class="gearHelp"><summary>穿戴与负重说明</summary><p>每个部位可穿戴一件，独立饰品另计。同名或同组效果只取最先穿戴的有效物品。换装和同调不消耗时间或模型额度。</p>'+
+    '<p>所有持有的部位装备都计入负重。超过 '+eq.threshold+' 磅时负重，超过 '+eq.heavyThreshold+' 磅时重负，超过 '+
+    eq.capacity+' 磅时超载，可能影响敏捷、先攻、撤离与战技。</p></details>';
+}
+function jewelry() {
+  const { world } = state;
+  return details('独立饰品','<div class="ruleList">'+world.owned.map((item,i)=>{
+    const equipped = item===world.gear;
+    const disabled = equipped || state.combat || state.defeated || pending;
+    return '<div><span>'+html(item)+' <small>'+html(effects[item])+'</small></span><button class="plain" data-equip="'+i+'" '+
+      (disabled ? 'disabled' : '')+'>'+(equipped ? '已装备' : '装备')+'</button></div>';
+  }).join('')+'</div><p class="muted">击败对手可获得饰品。战斗外可更换，不消耗回合或模型额度。</p>');
+}
+function supplies() {
+  const can = state.allowed.includes('potion') && !pending;
+  return details(icon('potion')+' 治疗药水　× '+state.hero.potions,'<p>饮用后恢复生命。战斗中饮用会消耗一次行动。</p>'+
+    button('drink',state.hero.hp===state.hero.maxHp ? '生命值已满' : '喝下药水',null,'plain',!can))+
+    details(icon('coin')+' 金币　'+state.hero.gold,button('journal','查看已知线索','book'));
+}
+function bag(tab='gear') {
+  if (!state) return;
+  const eq = state.equipment;
+  const tabs={gear:'装备',attune:'同调',jewelry:'饰品',light:'照明',supplies:'补给'};
+  if (!eq) { delete tabs.gear; delete tabs.attune; }
+  bagTab = Object.hasOwn(tabs,tab) ? tab : 'jewelry';
+  const switcher=Object.entries(tabs).map(([key,label])=>'<button data-tab="'+key+'" aria-pressed="'+
+    (key===bagTab)+'">'+label+'</button>').join('');
+  const page = bagTab==='light' ? torchControls(state.world) : bagTab==='supplies' ? supplies() :
+    bagTab==='jewelry' ? jewelry() : equipmentPage(eq);
+  show('随身背包','<div class="kitTabs">'+switcher+'</div>'+(eq?inventorySummary(eq):'')+page,'kit');
+}
+function rest() {
+  if (!state) return;
+  const can=state.allowed.includes('rest') && !pending;
+  show('营地短休','<p>每次冒险可在战斗外短休一次，恢复生命。短休消耗一小时，进度推进两步。</p><p>当前生命　'+state.hero.hp+' / '+state.hero.maxHp+'</p>'+
+    button('camp',state.combat ? '战斗中无法短休' : state.hero.rested ? '短休机会已用完' : state.hero.hp===state.hero.maxHp ? '生命值已满' : '开始短休','camp','plain',!can));
+}
+function dice() {
+  show('自由掷骰','<div class="diceResult">'+icon('dice',48)+'<strong>'+(rolls[0] || '选择骰子')+'</strong></div><div class="diceRow">'+
+    [4,6,8,10,12,20].map(s=>'<button class="plain" data-die="'+s+'">d'+s+'</button>').join('')+
+    '</div><p class="muted">自由掷骰不消耗额度，不影响剧情与规则检定。</p><p>'+rolls.slice(1,6).join('　')+'</p>');
+}
+function roll(sides) {
+  const n = new Uint32Array(1);
+  do crypto.getRandomValues(n); while(n[0]>=Math.floor(2**32/sides)*sides);
+  rolls.unshift('d'+sides+' → '+(n[0]%sides+1));
+  rolls.length=Math.min(6,rolls.length);
+  dice();
+}
+function toggleAudio() {
+  if (audioContext) {
+    audioContext.close(); audioContext=null;
+  } else {
+    // Filtered surf with two offset swells. All sound is synthesised on the device.
+    const c = audioContext = new AudioContext();
+    const buffer=c.createBuffer(1,c.sampleRate*6,c.sampleRate);
+    const wave=buffer.getChannelData(0);
+    for (let i=0; i<wave.length; i++) wave[i]=Math.random()*2-1;
+    for (const [hz,rate,volume] of [[330,.112,.2],[1150,.17,.045]]) {
+      const noise=c.createBufferSource(), filter=c.createBiquadFilter(), gain=c.createGain();
+      noise.buffer=buffer; noise.loop=true; filter.frequency.value=hz; gain.gain.value=volume;
+      const lfo=c.createOscillator(), depth=c.createGain();
+      lfo.frequency.value=rate; depth.gain.value=volume*.74;
+      lfo.connect(depth).connect(gain.gain); lfo.start();
+      noise.connect(filter).connect(gain).connect(c.destination); noise.start();
+    }
+    c.resume();
+  }
+  const el=$('#audio');
+  el.innerHTML=icon(audioContext ? 'audio' : 'muted');
+  el.setAttribute('aria-pressed',String(!!audioContext));
+  el.title=audioContext ? '关闭环境音' : '开启环境音';
+  el.setAttribute('aria-label',el.title);
+}
+async function newAdventure() {
+  if (pending) return;
+  show('开启新冒险','<p id="loadingProject">正在读取开局…</p>');
+  try {
+    const latest = await request('project');
+    if (!modal.open || !$('#loadingProject')) return;
+    project = latest;
+    if (!state) render();
+  } catch {
+    if ($('#loadingProject')) $('#modalBody').innerHTML = '<p>无法读取当前开局，请稍后重试。</p>'+button('new','重新读取','undo');
+    return;
+  }
+  const { hero, story } = project.config;
+  show('开启新冒险',
+    '<div class="between"><h3>'+html(story.title)+'</h3><span class="muted">'+(pages?'浏览器版':'工程 v'+project.version)+'</span></div>'+
+    '<div class="premise">'+Object.entries(dimensions).map(([key,label])=>{
+      const entry = selected(key);
+      return '<div><small>'+label+'</small><b>'+html(entry?.name || '随机')+'</b>'+
+        (entry?.stat ? '<small>擅长'+statNames[entry.stat]+'</small>' : '')+'</div>';
+    }).join('')+'</div>'+
+    '<label class="randomize"><input type="checkbox" id="randomize">随机组合以上四项，共 '+combinationCount()+' 种</label>'+
+    '<label>角色名　<small class="muted">'+html(hero.level+' 级 · '+hero.ancestry+' · '+hero.role)+'</small>'+
+    '<input id="heroName" maxlength="24" value="'+html(hero.name)+'"></label>'+
+    '<label>补充来历 · 选填<textarea id="background" maxlength="180" rows="2" placeholder="你来此的理由，想见的人，或曾许下的承诺。"></textarea></label>'+
+    (state ? '<p class="warning">新团将覆盖当前进度。再执行一步后，原团将无法回退。</p>' : '')+
+    '<p class="muted" data-auth>'+html(auth?.message||'正在检查服务…')+'</p>'+
+    '<div class="buttonRow">'+button('start','开始冒险','spark','gold')+link('studio','调整开局','feather')+
+    link('models','模型接入','settings')+'</div>');
+  checkLogin();
+}
+const explore = text => play({type:'say',text},text);
+const commands = {
+  home:()=>{modal.close(); scrollLatest(); if (state) input.focus();},
+  close:()=>modal.close(), journal, download, map, settings, character, bag, rest, dice, refresh, help, rules,
+  models,
+  torch:()=>explore('/点燃普通火把'), magicTorch:()=>explore('/点燃魔法火把'), snuff:()=>explore('/熄灭火把'),
+  proof:()=>explore('/提交证据'),
+  panorama, art:switchArt, fullscreen,
+  audio:toggleAudio, drink:()=>play({type:'quick',kind:'potion'},'喝下治疗药水'),
+  camp:()=>play({type:'quick',kind:'rest'},'短休片刻'),
+  undo:()=>show('回退一步','<p>将恢复上一次行动前的进度，当前这一步会被撤销。</p>'+button('restore','确认回退','undo','gold')),
+  restore:()=>play({type:'undo'}),
+  new:newAdventure,
+  start:()=>{
+    const field = $('#heroName');
+    const changed = field.value !== project.config.hero.name;
+    const name = changed ? field.value.trim() : undefined;
+    if (name && !/^[\p{L}\p{N}· -]{1,24}$/u.test(name)) {
+      field.setCustomValidity('请输入 1 到 24 个字，可用汉字、字母、数字、间隔号、空格或连字符。');
+      field.reportValidity();
+      field.addEventListener('input', () => field.setCustomValidity(''), { once:true });
+      return;
+    }
+    play({type:'start', name, background:$('#background').value.trim(), randomize:$('#randomize').checked,
+      version:project.version});
+  },
+  cancel:()=>pending?.abort(), retry:()=>retry?.(),
+};
+document.addEventListener('click',event=>{
+  const el=event.target.closest('button');
+  if (!el || el.disabled) return;
+  if (el.dataset.cmd) commands[el.dataset.cmd]?.();
+  if (el.dataset.status) statusPanel(Number(el.dataset.status));
+  if (el.dataset.log) rules(Number(el.dataset.log));
+  if (el.dataset.compare) rules(undefined,state.equipment.items.find(item=>item.id===el.dataset.compare));
+  if (el.dataset.die) roll(Number(el.dataset.die));
+  if (el.dataset.equip) play({type:'equip',item:state.world.owned[Number(el.dataset.equip)]});
+  if (el.dataset.tab) bag(el.dataset.tab);
+  if (el.dataset.slot) { selectedSlot=el.dataset.slot; bag('gear'); }
+  if (el.dataset.op) play({type:'equipment',id:el.dataset.item,op:el.dataset.op});
+  if (el.dataset.stunt) {
+    modal.close();
+    const description = input.value.replace(/^\/战技\s*(?:力量|敏捷|体质|智力|感知|魅力)?\s*/,'');
+    input.value = '/战技 '+statNames[el.dataset.stunt]+' '+description;
+    input.focus(); resize();
+  }
+  if (el.dataset.dest) {
+    modal.close();
+    input.value='我想前往'+locationName(mapNodes[Number(el.dataset.dest)][0])+'。';
+    input.focus(); resize();
+  }
+});
+modal.addEventListener('click',event=>{ if(event.target===modal) {
+  const r=modal.getBoundingClientRect();
+  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom) modal.close();
+}});
+if (pages) {
+  for (const el of $$('header nav a')) {
+    if (/\/(studio|models)\/?$/.test(el.pathname)) el.remove();
+  }
+  if (!$('header nav [data-cmd="models"]')) {
+    $('header nav').insertAdjacentHTML('beforeend',button('models','模型接入','feather',''));
+  }
+}
+await refresh();
+checkLogin();
+if (project && new URLSearchParams(location.search).get('new') === '1') {
+  history.replaceState(null, '', location.pathname);
+  await newAdventure();
+}

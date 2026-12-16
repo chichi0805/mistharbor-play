@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1217">
+  <title>雾港回声 · 私人冒险桌</title>
+  <link rel="icon" href="./art/mark.svg">
+  <link rel="stylesheet" href="./ui.css">
+  <script type="module" src="./app.js"></script>
+  <link rel="stylesheet" href="./bridge.css">
+</head>
+<body data-pages>
+  <header>
+    <div class="headerInner">
+      <div class="brand"><img src="./art/mark.svg" alt=""><div><h1>雾港回声</h1><small>ECHOES OF MISTHARBOR</small></div></div>
+      <nav aria-label="主导航">
+        <button data-cmd="home" aria-current="page"><i data-icon="compass"></i>冒险桌</button>
+        <button data-cmd="journal"><i data-icon="book"></i>冒险日志</button>
+        <button data-cmd="map"><i data-icon="map"></i>区域地图</button>
+        <button data-cmd="models"><i data-icon="feather"></i>模型接入</button>
+      </nav>
+      <div class="controls">
+        <span id="saved"><i data-icon="save"></i><span>读取中</span></span>
+        <button data-cmd="audio" aria-label="开启环境音" title="开启环境音" id="audio"><i data-icon="muted"></i></button>
+        <button data-cmd="settings" title="设置" aria-label="设置"><i data-icon="settings"></i></button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <aside>
+      <section class="sheet panel">
+        <div class="portrait">
+          <div class="identity"><div><h2 data-value="name"></h2><b class="level" data-value="level"></b></div><p data-value="identity"></p></div>
+          <button class="sheetOpen" data-cmd="character" aria-label="查看角色卡" title="查看角色卡"><i data-icon="scroll"></i></button>
+        </div>
+        <div class="details">
+          <div class="health">
+            <div class="between"><span class="inline"><i data-icon="heart"></i>生命值</span><span class="number"><strong data-value="hp">–</strong> / <span data-value="maxHp">–</span></span></div>
+            <div class="bar"><div id="hpBar"></div></div>
+          </div>
+          <div class="defense">
+            <div><i data-icon="shield"></i>护甲等级<strong data-value="ac">–</strong></div>
+            <div><i data-icon="coin"></i>金币<strong data-value="gold">–</strong></div>
+          </div>
+          <div class="divider">角色属性</div>
+          <div id="stats"></div>
+          <div class="tools">
+            <button data-cmd="bag" disabled><i data-icon="bag"></i>背包</button>
+            <button data-cmd="rest" disabled><i data-icon="camp"></i>短休</button>
+          </div>
+        </div>
+      </section>
+      <button class="objective panel" data-cmd="journal">
+        <span><i data-icon="scroll"></i>当前目标<i data-icon="more"></i></span>
+        <strong data-value="objective">开启你的冒险</strong>
+      </button>
+    </aside>
+    <section class="table panel" aria-label="冒险桌">
+      <div class="scene">
+        <button class="expand" data-cmd="panorama" title="查看全景" aria-label="查看全景"><i data-icon="expand"></i></button>
+        <div class="conditions" aria-label="角色与环境状态" hidden></div>
+        <button class="compactHero" data-cmd="character" aria-label="查看角色卡"><img src="./art/ranger.png" alt=""><i data-icon="heart"></i><b data-value="hp">–</b>/<span data-value="maxHp">–</span></button>
+        <div class="titleBlock">
+          <div class="chapter">第一章<span>·</span><span data-value="chapter"></span></div>
+          <h2 data-value="district"></h2>
+          <div class="location">
+            <span id="place"><i data-icon="pin"></i><span data-value="place"></span></span>
+            <span><i id="timeIcon" data-icon="moon"></i><span data-value="time"></span></span>
+            <span><i data-icon="fog"></i><span data-value="weather"></span></span>
+            <span id="terrain" hidden><span data-value="terrain"></span></span>
+          </div>
+        </div>
+      </div>
+      <div class="combat" id="combat" hidden></div>
+      <div id="story" tabindex="0" role="log" aria-label="团内记录" aria-live="polite" aria-relevant="additions"></div>
+      <div id="console">
+        <div id="notice" role="status" hidden></div>
+        <div class="actionTitle"><i data-icon="feather"></i>可选行动</div>
+        <div id="choices"></div>
+        <form id="compose" hidden>
+          <button type="button" id="roller" title="自由掷骰" aria-label="自由掷骰" data-cmd="dice"><i data-icon="dice"></i></button>
+          <textarea id="input" rows="1" maxlength="600" aria-label="你的行动或对话" placeholder="描述你的行动，或说出你想说的话…"></textarea>
+          <button id="send" class="gold" type="submit" title="发送 (Enter)">发送<i data-icon="send"></i></button>
+        </form>
+      </div>
+    </section>
+  </main>
+  <dialog id="modal" aria-labelledby="modalTitle">
+    <div class="modalHeader"><h2 id="modalTitle"></h2><button data-cmd="close" title="关闭" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <div id="modalBody"></div>
+  </dialog>
+</body>
+</html>

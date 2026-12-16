@@ -1,0 +1,98 @@
+import { illumination, timeOfDay } from './effects.js';
+
+const desert = {沉钟码头:'流沙驿站',盐灯街:'赤陶集市',旧钟楼:'日轮神殿',守雾灯塔:'烽火台'};
+export const locationOf = w => w.climate==='沙漠边城' ? desert[w.district] : w.district;
+export const regionOf = name => Object.keys(desert).find(k=>desert[k]===name) || name;
+const clamp = (n,min,max)=>Math.min(max,Math.max(min,n));
+const quest = w => w.resolved?'委托已完成':w.leads>=3&&w.trust>=1?'可提交证据':w.leads>=2?'核验证词':'追查线索';
+
+function lightCheck(state, events, elapsed=0) {
+  const w=state.world;
+  if (w.light==='普通火把') {
+    w.lightLeft=Math.max(0,w.lightLeft-elapsed);
+    const rain=w.weather==='暴雨' && w.outdoors;
+    if(rain || w.lightLeft===0) {
+      w.light='无';w.lightLeft=0;
+      events.push(rain?'光源失效 · 室外暴雨熄灭普通火把':'光源耗尽 · 普通火把燃尽');
+    }
+  }
+  w.illumination=illumination(w);
+}
+export function initialize(state) {
+  const {simulation:s,world:w}=state;
+  Object.assign(w,{climate:s.climate,day:1,minutes:s.hour*60,time:timeOfDay(s.hour*60),outdoors:s.shelter==='室外',
+    light:s.light,lightLeft:s.light==='普通火把'?s.torchMinutes:0,torches:s.torches,magicTorch:s.magicTorch==='有',
+    mood:s.mood,trust:s.trust,leads:s.leads,resolved:false});
+  w.location=locationOf(w);
+  w.stage=quest(w);
+  if(w.time==='白天'&&w.weather==='晴夜') w.weather='晴朗';
+  const events=[];
+  lightCheck(state,events);
+  return events;
+}
+export function environmentAction(text, state) {
+  const a=text.trim().replace(/^(?:\/|我(?:想|要|准备|先|尝试)?)/,'');
+  if (!text.trim().startsWith('/') && /是不是|是否|吗|[?？]|会怎样|的话|怎么样|可否/.test(a)) return;
+  const ignition=a.match(/^(?:点燃|打着|换上|举起|点亮|使用|拿出|取出|点起)(?:一支|一根|我的|一把)?(魔法|普通)?火把/);
+  if (ignition) {
+    return {kind:'light',light:ignition[1]==='魔法'?'魔法火把':'普通火把'};
+  }
+  if (/^(?:熄灭|吹灭|收起|扑灭)(?:普通|魔法)?火把/.test(a)) return {kind:'light',light:'无'};
+  if(state.combat)return;
+  if (/^(?:进入室内|走进屋内|进屋|躲进屋内|到屋内|进室内)/.test(a)) return {kind:'narrate',outdoors:false};
+  if (/^(?:走到室外|走出屋子|离开室内|走到户外|来到室外|出屋|去室外)/.test(a)) return {kind:'narrate',outdoors:true};
+  if (/^(?:等待|等候|等一小时)/.test(a))return {kind:'narrate',wait:true};
+  if (/^(?:平复|冷静|深呼吸)/.test(a))return {kind:'narrate',mood:'沉着'};
+  if (/^(?:怒吼|愤怒咆哮)/.test(a))return {kind:'narrate',mood:'愤怒'};
+  if (/^(?:提交证据|呈交证据)/.test(a))return {kind:'check',stat:'cha',resolve:true};
+  if (/^(?:说服|交涉|劝说|帮助|援助|安抚)/.test(a))return {kind:'check',stat:'cha'};
+  if (/^(?:细查|追查|勘察|搜查|调查)/.test(a))return {kind:'check',stat:'int'};
+}
+export function prepareEnvironment(state,action) {
+  const w=state.world,events=[];
+  if(action.resolve && (w.leads<3 || w.trust<1 || w.resolved)) return {error:'提交证据需要至少 3 条有效线索、1 点信任，且委托尚未完成。'};
+  if (action.kind==='light') {
+    if(action.light===w.light)return {error:'当前已经处于这一光源状态。'};
+    if(action.light==='魔法火把'&&!w.magicTorch)return {error:'没有魔法火把。'};
+    if(action.light==='普通火把'&&!w.torches)return {error:'普通火把已经用完。'};
+    if(action.light==='普通火把')w.torches--;
+    w.light=action.light;
+    w.lightLeft=w.light==='普通火把'?state.simulation.torchMinutes:0;
+    events.push('切换光源 · '+w.light);
+    lightCheck(state,events);
+  }
+  return {events};
+}
+export function tick(state,action,result,wasFighting) {
+  const {world:w,simulation:s}=state;
+  const {outcome,events}=result;
+  const old={...w};
+  const elapsed=wasFighting||action.kind==='engage'?1:action.kind==='rest'||action.wait?60:
+    action.kind==='light'?1:action.destination?3*s.actionMinutes:s.actionMinutes;
+  w.minutes+=elapsed;w.day+=Math.floor(w.minutes/1440);w.minutes%=1440;
+  w.time=timeOfDay(w.minutes);
+  if (w.weather==='晴夜'&&w.time==='白天')w.weather='晴朗';
+  if (w.weather==='晴朗'&&w.time!=='白天')w.weather='晴夜';
+  if (w.time!==old.time)events.push('时间变化 · '+w.time);
+  if(action.outdoors!==undefined)w.outdoors=action.outdoors;
+  if(action.destination)w.outdoors=true;
+  if(old.outdoors!==w.outdoors)events.push(w.outdoors?'离开遮蔽 · 室外':'进入遮蔽 · 室内');
+  if(action.mood)w.mood=action.mood;
+  if(outcome==='victory'||outcome==='rested'||outcome==='truce')w.mood=outcome==='rested'?'沉着':'振奋';
+  if(outcome==='escaped'||(state.hero.hp*4<=state.hero.maxHp && state.combat))w.mood='恐惧';
+  if(action.kind==='check'){
+    if(action.resolve && outcome==='success')w.resolved=true;
+    else if(action.stat==='cha')w.trust+=outcome==='success'?1:-1;
+    else if(outcome==='success' && ['int','wis'].includes(action.stat))w.leads++;
+  }
+  if(outcome==='truce')w.trust++;
+  if(outcome==='victory')w.leads++;
+  w.trust=clamp(w.trust,-3,3);w.leads=clamp(w.leads,0,6);
+  w.stage=quest(w);
+  w.location=locationOf(w);
+  for(const [key,label] of [['mood','情绪'],['trust','信任'],['leads','有效线索'],['stage','委托阶段']]){
+    if(w[key]!==old[key])events.push(label+' · '+old[key]+' → '+w[key]);
+  }
+  lightCheck(state,events,elapsed);
+  w.lastMinutes=elapsed;
+}
