@@ -1,1 +1,7 @@
 dialog.bridge{padding:0;color:#e7e8e4;background:#131e25;border:1px solid #40505b;border-radius:16px;width:min(92vw,510px);max-height:92dvh;overflow:auto;box-shadow:0 30px 80px #0009;margin:auto}dialog.bridge::backdrop{background:#02070bd1;backdrop-filter:blur(5px)}.bridgeBody{padding:clamp(20px,4vw,32px);line-height:1.8;font-size:15px}.bridgeBody small,.bridgeBody a{color:#edc47e}.bridgeBody h2{margin:6px 0 12px;font-size:25px}.bridgeBody li{padding:6px 0}.bridgeBody ol{padding-left:1.25em}.bridgeBody p,.bridgeBody output{color:#b7c9ce}.bridgeBody output{display:block;background:#0c161c;border-left:2px solid #83bbae;padding:10px 14px;font-size:14px;margin-bottom:18px}.bridgeBody code{font-size:13px}.bridgeBody .buttonRow{display:flex;gap:10px;flex-wrap:wrap}.bridgeBody a{text-decoration:underline;text-underline-offset:4px}
+dialog.bridge{position:fixed;background:linear-gradient(135deg,color-mix(in srgb,var(--enamel) 36%,#122330df),#081321ed 70%);border:1px solid var(--metal);color:#f4ead6;backdrop-filter:blur(18px)}
+dialog.bridge::backdrop{background:#04112396;backdrop-filter:blur(5px)}
+.bridge .bridgeBody small,.bridge .bridgeBody a{color:var(--metal)}
+.bridge .bridgeBody h2{color:var(--lightgold)}
+.bridge .bridgeBody output{border-color:var(--gem)}
+.bridge .inlay .corner{width:33px}

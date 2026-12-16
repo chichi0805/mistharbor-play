@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { hookInfo, invitation } from './prologues.js';
+import { openingTeaser } from './story-library.js';
 
 const labels = { origins:'出生地', backgrounds:'旧日经历', hooks:'开局事件' };
 const groups = Object.keys(labels);
@@ -53,11 +54,11 @@ export function setupGuide({ config, state, pages, auth }) {
           </label>
           <div class="g-genres" role="group" aria-label="按题材筛选"></div>
           <div class="g-hooks" aria-label="事件列表"></div>
-          <div class="g-empty" hidden>没找到这封信。<button data-clear>看看全部来信</button></div>
+          <div class="g-empty" hidden>没找到这样的故事。<button data-clear>查看全部事件</button></div>
         </div>
         <div data-part="3" hidden>
           <div class="g-sign">
-            <h3>${icon('feather',18)}来信该写给谁？</h3>
+            <h3>${icon('feather',18)}大家怎么称呼你？</h3>
             <label>角色姓名<input id="heroName" maxlength="24" autocomplete="off" value="${escape(hero.name)}" placeholder="${escape(hero.name)}"></label>
             <label><span>再说说你的过去 <small>选填</small><small data-length>0 / 180</small></span>
               <textarea id="background" maxlength="180" rows="3" placeholder="譬如，上回离家时，你答应过谁什么事？"></textarea>
@@ -82,16 +83,16 @@ export function setupGuide({ config, state, pages, auth }) {
 }
 
 function profile(key,item) {
-  if (!item) return `<strong>随机${labels[key]}</strong><span>${key === 'origins' ? '掷过骰子，才知道你的故乡在哪儿。' : '等拆信时，再揭晓你从前的经历。'}</span>`;
+  if (!item) return `<strong>随机${labels[key]}</strong><span>${key === 'origins' ? '掷过骰子，才知道你的故乡在哪儿。' : '开场时再揭晓你从前的经历。'}</span>`;
   return `<strong>${escape(item.name)}<small>擅长${skills[item.stat]}</small></strong><span>${escape(item.detail)}</span>`;
 }
 
 function episode(item) {
-  if (!item) return '<div>这叠来信里，哪一封会寄到你手上？留到开场时再抽吧。</div>';
+  if (!item) return '<div>下一次掷骰，决定你先撞上哪桩麻烦。</div>';
   const { contact, stake, first } = hookInfo(item);
-  return `<div>${escape(item.detail)}</div>
+  return `<div>${escape(openingTeaser(item))}</div>
     <div><b>${escape(contact)}</b>${escape(stake)}</div>
-    <div><b>不妨试试</b>${escape(first.replace(/^\/检定\s+\S+\s+/,''))}。</div>`;
+    <div><b>你可以</b>${escape(first.replace(/^\/检定\s+\S+\s+/,''))}。</div>`;
 }
 
 export function guideData() {
@@ -112,7 +113,7 @@ export function bindGuide({ config, preview, cue }) {
   const hooks = config.hooks.map(item => {
     const info = hookInfo(item);
     const genre = info.genre || '奇遇';
-    const search = [item.name,item.detail,genre,info.contact,info.clue,info.stake,info.first].join(' ').toLowerCase();
+    const search = [item.name,item.detail,openingTeaser(item),genre,info.contact,info.clue,info.stake,info.first].join(' ').toLowerCase();
     return { ...item, genre, search };
   });
   let step = 1, genre = '';
@@ -150,7 +151,7 @@ export function bindGuide({ config, preview, cue }) {
       image.dataset.art = art;
     }
     get('[data-caption]').textContent = step === 3 ? config.hero.ancestry + ' · ' + config.hero.role
-      : step === 2 ? (hook && hookInfo(hook).genre) || '未拆封的委托' : config.story.title;
+      : step === 2 ? (hook && hookInfo(hook).genre) || '幕布未起' : config.story.title;
     get('[data-heading]').textContent = step === 3 ? get('#heroName').value.trim() || config.hero.name
       : step === 2 ? hook?.name || '随机事件' : district || '随机出发地';
   }
@@ -175,8 +176,8 @@ export function bindGuide({ config, preview, cue }) {
         </button>`).join('');
     const note = invitation(hook);
     get('.g-synopsis').innerHTML = note
-      ? `<strong>${escape(hook.name)} · ${escape(hookInfo(hook).contact.split('（')[0])}捎来的话</strong>“${escape(note)}”`
-      : `<strong>${escape(hook?.name || '未拆的来信')}</strong>${escape(hook?.detail || '签好名字，开场时随机抽一封信。')}`;
+      ? `<strong>${escape(hook.name)} · ${escape(hookInfo(hook).contact.split('（')[0])}</strong>“${escape(note)}”`
+      : `<strong>${escape(hook?.name || '未知的遭遇')}</strong>${escape(hook?.detail || '写下名字，第一幕交给骰子。')}`;
     get('.g-copy').scrollTop = 0;
   }
   function changeStep(next, focus = true) {

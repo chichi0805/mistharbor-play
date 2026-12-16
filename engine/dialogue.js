@@ -169,13 +169,7 @@ export function localScene(state,action,result,start){
   }
   if(result.events.some(e=>e.startsWith('光源失效')))text+=' 火把冒起浓烟，火苗灭了。';
   else if(result.events.some(e=>e.startsWith('光源耗尽')))text+=' 普通火把已经燃尽。';
-  return {place,objective:state.scene.objective,memory:state.memory,narration:text,clue:'',speaker:'',speech:'',ledgerDelta:[],
-    choices:mode==='resume'?['打听最近的消息','和附近的人聊聊','四处走走']:freeChoices(state)};
-}
-export function freeChoices(state){
-  const w=state.world;
-  return [w.outdoors&&w.weather==='暴雨'?'进屋避雨':'四处走走',state.hero.gold?'喝杯茶':'静坐一会儿',
-    w.minutes>=420&&w.minutes<=1080&&state.dialogue.jobDay!==w.day?'找份零工':'睡到明早'];
+  return {place,objective:state.scene.objective,memory:state.memory,narration:text,clue:'',speaker:'',speech:'',ledgerDelta:[],choices:[]};
 }
 export function applyBoundary(state,response,action,source){
   const d=state.dialogue;
@@ -192,6 +186,5 @@ export function applyBoundary(state,response,action,source){
   }
   const choices=source==='story'&&Array.isArray(response.choices)?response.choices.filter(c=>!drift(c)&&
     !/委托|旧识|查证|证据|迎战|调查现场|继续交谈|重提|交付|查案|追查|检定/.test(c)):[];
-  return {...response,ledgerDelta:[],clue:'',objective:'自由行动 · '+state.world.location,
-    choices:[...new Set([...choices.slice(0,2),...freeChoices(state)])].slice(0,3)};
+  return {...response,ledgerDelta:[],clue:'',objective:'自由行动 · '+state.world.location,choices};
 }

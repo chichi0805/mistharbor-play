@@ -1,4 +1,4 @@
-// Small metal inlays for the adventure desk. Each motif is drawn in two
+// Small metal inlays for the adventure desk and dialog. Each motif has two
 // registers: a 72-unit corner and a 36-unit badge. Never render story text as SVG.
 const designs={
   tide:{
@@ -71,7 +71,9 @@ export function adorn(title,climate){
   document.body.dataset.frame=theme;
   const [metal,gem,enamel]=designs[theme].palette;
   for(const [name,value] of Object.entries({metal,gem,enamel}))document.body.style.setProperty('--'+name,value);
-  for(const panel of document.querySelectorAll('.table.panel,.sheet.panel')){
+  // Attach to the shared dialog itself. Its scrollable body is replaced every
+  // time a submenu opens, while the corners should stay fixed to the rim.
+  for(const panel of document.querySelectorAll('.table.panel,.sheet.panel,#modal')){
     panel.querySelector(':scope > .inlay')?.remove();
     panel.insertAdjacentHTML('beforeend',frameArt(theme,panel.classList.contains('table')));
   }

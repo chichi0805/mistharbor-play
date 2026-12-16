@@ -108,6 +108,8 @@ export function storyHighlighter(state) {
     clueTerms(entry?.clue,turn,add);
     if(entry?.source==='intro'){
       const text=string(entry.narration);
+      for(const cue of cues)if(text.includes(cue))add('clue',cue,turn);
+      // Preserve the two names printed by courier scenes in pre-1.7 saves.
       if(text.includes('封绳'))add('clue','封绳',turn);
       add('clue',text.match(/又望向([^。！？\n]{2,20})的方向/u)?.[1],turn);
     }

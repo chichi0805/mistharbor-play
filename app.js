@@ -1,4 +1,5 @@
 import {setupDesk,overview} from './desk.js';
+import {openingTeaser} from './story-library.js';
 import {storyHighlighter} from './story-terms.js';
 import {openAtlas,paperMap} from './atlas.js';
 import {adorn} from './frames.js';
@@ -86,13 +87,11 @@ function preview() {
 }
 function welcome() {
   const hook = selected('hooks');
-  const first=hook?.name==='空船归港'&&hook.detail==='失踪七日的白鸥号空船回港。守灯人急着寻回一只黄铜名牌盒，船底却有一团潮影逆流而行。';
-  const opening=first?'“先别敲报平安的钟。”守灯人把湿透的点名册递了过来。“白鸥号是回来了。你看甲板上，有人吗？”':
-    hook?.detail||'城里有几件事，谁也说不清原委。挑一件听听，或许跟你认识的人有关。';
+  const opening=openingTeaser(hook)||'酒馆里一张空凳，桌上摆着四副掷了一半的骰子。掌柜把酒钱推还给你。「先挑桩你愿意听的怪事吧。」';
   story.innerHTML = '<div class="welcome line"><div class="face">'+icon('gm',28)+'</div><div class="voice">'+
     '<h3 title="可选 '+combinationCount()+' 种开局组合">故事从这里说起</h3><h2>'+html(hook?.name || '雾港奇遇')+'</h2>'+
     '<p>'+html(opening)+'</p>'+
-    '<p class="guide">想自己挑身世、换个故事？选「开启冒险」。想先走走，或找人过两招，点「本地序幕」就能上路。</p></div></div>';
+    '<p class="guide">「开启冒险」可以选身世、选事件，再让主持人接着讲。「本地序幕」可以直接上路，探索和战斗都能离线结算。</p></div></div>';
   $('#choices').innerHTML = button('new','开启冒险','spark','gold') + button('localStart','本地序幕','swords')+link('studio','调整开局','feather') +
     button('help','玩法说明','book');
 }
@@ -218,6 +217,34 @@ function expedition(){
     details('现场勘记　'+e.archives.length+' / 4',archived||'<p>每个区域有一处独特的现场，一旦归档便不会重复获得线索。</p>')+
     '<div class="buttonRow">'+button('bag','背包','bag')+button('journal','冒险日志','scroll')+'</div>');
 }
+// The toolbar already has a permanent Engage control. Retain original turn indices.
+const toolbarAction=choice=>choice.kind==='engage'&&/^\/?迎战$/.test(choice.text);
+let ideasClosed=false;
+try{ideasClosed=localStorage.getItem('harbor.ideas')==='closed';}catch{/* Private session. */}
+function refreshIdeas(){
+  const toggle=$('#ideas');
+  if(!toggle)return;
+  const n=state.choices.filter(c=>!toolbarAction(c)).length;
+  toggle.setAttribute('aria-expanded',String(!ideasClosed));
+  toggle.title=(ideasClosed?'展开':'收起')+' '+n+' 条行动灵感';
+  toggle.setAttribute('aria-label',toggle.title);
+  toggle.textContent='灵感 '+n+(ideasClosed?' ▸':' ▾');
+  $('#choices').classList.toggle('folded',ideasClosed);
+}
+function toggleIdeas(){
+  ideasClosed=!ideasClosed;
+  try{localStorage.setItem('harbor.ideas',ideasClosed?'closed':'open');}catch{/* Tab only. */}
+  refreshIdeas();
+}
+function describeIdea(el,text,kind,local){
+  const check=text.match(/^\/检定\s+(力量|敏捷|体质|智力|感知|魅力)\s+(.+)$/u);
+  const action=check?check[2]:text.replace(/^\/对话\s+/u,'');
+  const badge=check?'<b>'+check[1]+'</b>':icon(kinds[kind]||'spark',16);
+  el.innerHTML=badge+'<span>'+html(action||text)+'</span>';
+  el.title=(local?'本地结算':'剧情主持')+' · '+text;
+  el.setAttribute('aria-label',el.title);
+  if(local)el.classList.add('localIdea');
+}
 function localBar(state){
   const {world:w,combat,defeated}=state;
   if(combat||defeated)return '';
@@ -227,6 +254,7 @@ function localBar(state){
   const cal=state.calendar;
   const label=cal?.meeting?.status==='due'?'提醒到时':cal?.mode==='active'?'自由行动':cal?.label;
   return '<div class="localBar">'+button('agenda','日程','moon',cal?.meeting?.status==='due'?'clockDue':'clockOpen')+button('expedition','行旅','camp','')+button('bag','背包','bag','pocket')+
+    (state.choices.some(c=>!toolbarAction(c))?'<button type="button" id="ideas" data-cmd="ideas" aria-controls="choices"></button>':'')+
     '<button data-cmd="rules" class="dangerHint">'+html(warning.join('　')||label)+'</button>'+
     button('engage','迎战','swords','')+'</div>';
 }
@@ -234,6 +262,8 @@ function render() {
   $('#saved span').textContent = state ? '已自动保存' : '未开团';
   $('#compose').hidden = !state || state.defeated;
   $('#choices').replaceChildren();
+  $('#choices').classList.remove('folded','ideas');
+  $('#choices').scrollTop=0;
   $('[data-cmd="bag"]').disabled = $('[data-cmd="rest"]').disabled = !state;
   const { hero, history, combat, scene, defeated, chapter, derived, world } = state || preview();
   paintHero(document.body,heroIndex(hero));
@@ -290,12 +320,16 @@ function render() {
     $('#choices').innerHTML = button('undo','回退上一步','undo','plain',!undo)+button('new','另开新团','spark','gold');
   } else {
     const suggestions = combat ? Object.entries(combatLabels).map(([kind,text])=>({kind,text})) : state.choices;
-    suggestions.forEach(({ kind,text }, index) => {
+    if(!combat){$('#choices').classList.add('ideas');refreshIdeas();}
+    suggestions.forEach((choice,index) => {
+      if(!combat&&toolbarAction(choice))return;
+      const {kind,text,local}=choice;
       const el = document.createElement('button');
       el.className = 'suggestion';
       el.dataset.kind = kind;
       if(combat)el.title=(kind==='terrain'?combat.tactics?.opportunity?.detail||text:text)+' · Alt + '+(index+1);
-      el.innerHTML = icon(kinds[kind] || 'spark',18)+html(text);
+      if(combat)el.innerHTML = icon(kinds[kind] || 'spark',18)+html(text);
+      else describeIdea(el,text,kind,local);
       el.disabled = combat && !state.allowed.includes(kind);
       el.addEventListener('click', () => {
         if (combat && kind === 'stunt') return stunt();
@@ -996,7 +1030,7 @@ const commands = {
   models,
   torch:()=>explore('/点燃普通火把'), magicTorch:()=>explore('/点燃魔法火把'), snuff:()=>explore('/熄灭火把'),
   proof:()=>explore('/提交证据'),
-  panorama, art:switchArt, fullscreen,
+  panorama, art:switchArt, fullscreen,ideas:toggleIdeas,
   audio:toggleAudio, drink:()=>play({type:'quick',kind:'potion'},'喝下治疗药水'),
   camp:()=>play({type:'quick',kind:'rest'},'短休片刻'),
   undo:()=>show('回退一步','<p>将恢复上一次行动前的进度，当前这一步会被撤销。</p>'+button('restore','确认回退','undo','gold')),

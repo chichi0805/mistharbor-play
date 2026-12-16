@@ -1,4 +1,5 @@
 import {districts, locationOf} from './conditions.js';
+import { encounter } from '../story-library.js';
 // Authored discoveries are separate from model-generated leads. A site can be
 // documented only once. Even after an overnight rest, the evidence stays filed.
 const sites={
@@ -185,45 +186,22 @@ export function resolveExpedition(state,action,result,start){
   const bridge=aftermath(state,start,action,result,start.openingPhase);
   if(bridge)text+='\n\n'+bridge;
   return {place:action.destination?w.location:state.scene.place,objective:state.scene.objective,memory:state.memory,clue,
-    narration:text,speaker:'',speech:'',ledgerDelta:[],choices:!action.destination&&state.choices.length?state.choices:['观察四周','与附近的人交谈','迎战']};
+    narration:text,speaker:'',speech:'',ledgerDelta:[],choices:[]};
 }
 
-// Only the original patrons have a follow-up. Edited events use an unnamed
-// source, so the courier cannot accidentally reveal a different case.
-const replies = new Map([
-  ['莉娅（守灯人）', '我回去还得打那块跳板前头过。你想跟谁说句话？我替你叫住他。'],
-  ['夏梨（卖水人）', '要是托我去敲门，先敲哪一家？夏梨认得的那三家，都在纸背上。'],
-  ['纳尔（公证人）', '纳尔问，验那两份遗嘱的时候，您想留谁在屋里？'],
-  ['伊妲（观星学徒）', '摊主要是一颗颗地卖，转眼就散了。要托我去求他等一等吗？'],
-  ['桃乐（街角花匠）', '桃乐还在等回话。要我拐去花铺一趟，还是去泊位边上找人？'],
-  ['曼茜（鲸馆侍者）', '要查房，我去借那串门钥匙。要先接人，我就去找个胳膊有劲的。您看呢？'],
-  ['欧克（守闸人）', '我认得去闸口的路。要是回信，纸上头一句，您想怎么写？'],
-  ['斐林（饲鸟人）', '我能替斐林在摊前站一会儿。您想让我留意谁？'],
-  ['温妲（议会译员）', '议会的人问，您要悄悄看一眼原件，还是有话当面问那群戴冠的？'],
-  ['茴香（铺面店主）', '我穿小巷比它快。要是您打算接人，咱们约在哪个街口碰头？'],
-  ['库里（检艇裁判）', '那截桨，得留给谁看？库里说了，只要有人肯过问，他就再争取一会儿。'],
-  ['梅闻（拍卖师）', '我替您占个位子倒是行。可铜管那头要问价，您有故事肯讲吗？'],
-  ['榛婆（果园主人）', '榛婆托我问一句。她手里那张纸，先留整张，还是折几道？'],
-  ['洛安（渡口管事）', '我又不在渡口当差，兴许还借得到票。您想看哪两家的？'],
-  ['萝丝（合唱团领唱）', '有话带给萝丝吗？一句两句我记得住，再多就劳您写下来了。'],
-  ['亚辛（灯油押运员）', '税官守着油车不肯走。我要捎话，是捎给他，还是捎给灯塔那边？'],
-  ['芙棠（街坊医师）', '我可以去递个口信。想单独见那位信差的话，您挑个清静地方？'],
-  ['莫吉（酒馆侍应）', '我要是去送回话，路上又多出一道铁门呢？您看图上哪条巷子还走得通？'],
-  ['纳珂（抱摇篮的潜水客）', '要听清箱子里的动静，得找个耳朵好使的人。您心里有合适的人选吗？'],
-  ['佩伊（议会记录员）', '异议条上，见证人那一栏还空着。您想先请谁来认认这些印子？'],
-  ['霍砾（修路石匠）', '要不要我去跟工班说一声，让他们挪石头的时候轻着点？'],
-  ['莘婆（旧物摊主）', '您想先听哪家讲？我去请另一家站远些。两家人耳朵都尖。'],
-  ['笛安（信鸥修复师）', '要是三家管事又都挤到柜台前，您想让我先拦下哪一个问话？'],
-  ['塔妮（盐仓工头）', '塔妮腾不出手来。要不要我喊几个搬袋的过去，先在门口候着？'],
-]);
+function openingAir(w){
+  if(!w.outdoors)return '屋里有人把门闩推了半截，又悄悄缩回手。';
+  if(w.weather==='暴雨')return '雨大得睁不开眼，近处的动静反倒听得分明。';
+  if(w.weather==='浓雾')return '雾里只能看清离你最近的几步。';
+  return ({海港:'一阵潮风吹来，满是松焦油味。',沙漠边城:'一溜细沙贴着地面卷过去。',密林:'林子里忽然连虫鸣也听不见了。',山地:'脚下几粒碎石一路滚下山坡。'})[w.climate] ?? '';
+}
 
 export function localOpening(state){
   const {world:w,prologue:p}=state;
-  const air=!w.outdoors?'门一关，外头说话的声音就听不清了。':w.weather==='暴雨'?'雨把油纸敲得噼啪响，信角洇开一小块。':w.weather==='浓雾'?'雾里有人清了清嗓子，听着近得很。':
-    ({海港:'风里有一股松焦油味，跟信封上的一样。',沙漠边城:'风一吹，信纸的折缝里又滚出几粒沙。',密林:'头顶的叶子沙沙地响，近处一根枯枝轻轻折断了。',山地:'山风掀起信角，几粒碎石顺着坡道一路滚了下去。'})[w.climate];
-  const speech=replies.get(p.contact) ?? '回去要是有人问起，我该怎么说？您要再想想，我也能等。';
-  return {place:w.location,objective:p.event+' · 查清眼前的异状',
-    narration:w.time+'，'+w.location+'。'+air+'一个陌生人伸出手，掌心躺着半截封绳，跟信上拆下来的那截一个颜色。对方望了望你，又望向'+siteFor(w)[0]+'的方向。',
-    memory:'本地序幕。'+p.event+'，'+p.stake+' 攥着同色封绳的陌生人问你：“'+speech+'”',speaker:'陌生人',speech,clue:'',ledgerDelta:[],
-    choices:['迎战','调查现场','与附近的人交谈']};
+  const {aim,beat,speech,reply,trick}=encounter(state);
+  const speaker=p.contact.includes('（')?p.contact.split('（')[0]:'陌生人';
+  return {place:w.location,objective:p.event+' · '+aim,
+    narration:openingAir(w)+beat, speaker,speech,clue:'',ledgerDelta:[],
+    memory:p.event+'。'+beat+speaker+'：“'+speech+'”',
+    choices:[p.first,'/对话 '+reply,'/检定 '+trick,'迎战']};
 }

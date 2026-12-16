@@ -322,3 +322,23 @@ body.windowFill.noNav main{padding-top:0}
   .table:has(.welcome) #console{padding-block:4px}
   main>aside{overflow-y:auto}
 }
+
+/* Situational actions can be tucked away without hiding travel, combat or free speech. */
+#console #choices.folded{display:none}
+#console #ideas{color:var(--gem);font-variant-numeric:tabular-nums}
+#console #ideas:hover,#console #ideas:focus-visible{color:var(--lightgold)}
+#console .ideas{align-items:stretch;scrollbar-color:var(--metal) transparent;overscroll-behavior:contain}
+#console .ideas .suggestion{gap:7px;justify-content:flex-start;min-width:0;max-width:100%;background:linear-gradient(115deg,#ffffff08,transparent),#101c27ad;border-color:color-mix(in srgb,var(--metal) 35%,transparent);letter-spacing:0}
+#console .ideas .suggestion span{min-width:0;white-space:normal}
+#console .ideas .suggestion b{color:var(--gem);font-size:.9em;font-weight:500;white-space:nowrap;border-right:1px solid var(--line);padding-right:7px}
+#console .ideas .suggestion.localIdea{border-style:dashed}
+#console .ideas .suggestion:hover,#console .ideas .suggestion:focus-visible{border-color:var(--metal);background:color-mix(in srgb,var(--enamel) 60%,#0b1822)}
+@media(max-width:540px){
+  #console:has(#ideas) .localBar{gap:6px;justify-content:space-between}
+  #console:has(#ideas) .localBar svg{display:none}
+  #console .ideas .suggestion{gap:5px;min-height:30px}
+}
+@media(max-width:350px){
+  #console:has(#ideas) .localBar{gap:4px}
+  #console:has(#ideas) .readingNext{font-size:11px;padding-inline:5px}
+}

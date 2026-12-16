@@ -1,4 +1,16 @@
 /* Attunement uses the same brass and amethyst as the inventory meter. */
+.dollFrame {
+  min-width:0;
+  background:radial-gradient(ellipse 48% 45% at 50% 39%,#f9cf8838,transparent);
+}
+.dollFrame::before {
+  box-shadow:0 0 22px #f6d4850a,inset 0 0 16px #ffdd9d0a;
+}
+.dollFrame .paperdoll {max-width:216px}
+.versus .paperdoll {width:min(44%,132px)}
+@media(max-width:600px) {
+  .versus .paperdoll {width:min(100%,108px)}
+}
 .bondGuide {
   border:1px solid #5c526c;
   background:radial-gradient(ellipse at 3% 5%,#6e508140,transparent 52%),#171e28;

@@ -1,5 +1,6 @@
 // Only locally registered sprite indices can become CSS. Never interpret
 // a model-provided string as a path, a selector or an image URL.
+import { animatePortrait, prunePortraits } from './portrait-motion.js';
 import { residents } from './prologues.js';
 const heroNames=['巡林人','日轮祭司','银发学者','重甲守卫','琴师','森语者','石匠','旅人','星裔'];
 const pos=(index,n)=>((index+.5)*1.04-.5)/(1.04*n-1)*100+'%';
@@ -118,6 +119,7 @@ function mountFace(el){
     canvas.className='portraitPixels';
     canvas.getContext('2d').drawImage(tile,0,0);
     el.replaceChildren(canvas);
+    if(!el.matches('.face.player'))animatePortrait(canvas,tile,sheet,index,gaze[index]);
   }).catch(()=>{ /* The existing local CSS atlas stays visible if Canvas is unavailable. */ });
 }
 function paintFaces(root){
@@ -128,6 +130,7 @@ function paintFaces(root){
 // Observe insertions only. Attribute changes and canvas drawing never retrigger it.
 if(typeof document!=='undefined' && document.body && typeof MutationObserver!=='undefined'){
   const watcher=new MutationObserver(entries=>{
+    if(entries.some(entry=>entry.removedNodes.length))prunePortraits();
     for(const entry of entries)for(const el of entry.addedNodes){
       if(el.nodeType===1&&el.tagName!=='CANVAS')paintFaces(el);
     }

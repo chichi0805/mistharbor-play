@@ -1,0 +1,160 @@
+/* The same enamels as the desk, with a darker backing under long passages.
+   Keep the frame on the dialog and the scrolling inside #modalBody. */
+#modal,
+#modal:has(#guide){
+  --rim:var(--metal,#e6c489);
+  --jewel:var(--gem,#68e5d2);
+  --lacquer:var(--enamel,#1b5059);
+  --wash:color-mix(in srgb,var(--sky-panel,#192730) 70%,#081522);
+  --depth:color-mix(in srgb,var(--sky-deep,#0e1b26) 64%,#060d18);
+  --seam:color-mix(in srgb,var(--rim) 25%,transparent);
+  --fine:color-mix(in srgb,var(--sky-trim,#91a8b1) 28%,#c2deef0e);
+  --pane:linear-gradient(124deg,#f1fbff0a,transparent 50%),color-mix(in srgb,var(--depth) 48%,transparent);
+  --gold:var(--rim);
+  --lightgold:color-mix(in srgb,var(--rim) 75%,#fff9e7);
+  --muted:#b6c6ca;
+  --line:var(--fine);
+  --opacity:86%;
+  color:#edf0ee;
+  border-color:color-mix(in srgb,var(--rim) 73%,var(--wash));
+  background:
+    linear-gradient(122deg,#efffff0d,transparent 19%,transparent 61%,#f7ffff05 64%,transparent 72%),
+    radial-gradient(ellipse at 4% 0,color-mix(in srgb,var(--lacquer) 49%,transparent),transparent 57%),
+    radial-gradient(ellipse at 96% 100%,color-mix(in srgb,var(--sky-tint,#75bccb) 10%,transparent),transparent 48%),
+    linear-gradient(152deg,color-mix(in srgb,var(--wash) var(--opacity),transparent),
+      color-mix(in srgb,var(--depth) var(--opacity),transparent));
+  box-shadow:inset 0 1px 0 #ffffff29,inset 0 0 0 4px #05101955,
+    inset 0 0 0 5px var(--seam),0 0 0 1px #060c18aa,0 22px 80px #01061099;
+}
+#modal::backdrop{
+  background:linear-gradient(165deg,#050c193d,#0308128c);
+  -webkit-backdrop-filter:blur(8px) saturate(80%);
+  backdrop-filter:blur(8px) saturate(80%);
+}
+#modal>.inlay .corner{width:clamp(37px,4vw,56px)}
+#modal>.inlay :is(.c2,.c3){width:32px}
+#modal .modalHeader,
+#modal:has(#guide) .modalHeader{
+  position:relative;
+  gap:10px;
+  padding-inline:30px 21px;
+  border-bottom:1px solid transparent;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--rim) 8%,transparent),transparent 64%,#05111b2b);
+}
+#modal .modalHeader::before,#modal .modalHeader::after{
+  content:"";position:absolute;pointer-events:none;
+}
+#modal .modalHeader::before{
+  inset:auto 10px -1px;height:1px;
+  background:linear-gradient(90deg,transparent,var(--seam) 9%,var(--rim) 50%,var(--seam) 91%,transparent);
+}
+#modal .modalHeader::after{
+  width:8px;height:8px;bottom:-4px;left:50%;
+  transform:translateX(-50%) rotate(45deg);
+  background:linear-gradient(136deg,#fff 0%,var(--jewel) 41%,var(--lacquer) 88%);
+  border:1px solid var(--rim);
+  box-shadow:0 0 0 3px var(--depth),0 0 0 4px var(--seam),0 0 11px var(--lacquer);
+}
+#modalTitle{min-width:0;color:var(--lightgold);text-shadow:0 2px 4px #0309189c}
+#modal .modalHeader [data-cmd=close]{
+  position:relative;z-index:3;flex:none;
+  color:var(--lightgold);border:1px solid var(--seam);border-radius:50%;
+  background:linear-gradient(#ffffff0c,transparent),var(--depth);
+  box-shadow:inset 0 0 0 2px var(--wash),0 2px 7px #02081244;
+}
+#modal .modalHeader [data-cmd=close]:is(:hover,:focus-visible){
+  color:white;border-color:var(--jewel);background:var(--lacquer);
+}
+#modalBody{
+  color:#e0e6e5;
+  scrollbar-color:var(--seam) transparent;
+  overscroll-behavior:contain;
+}
+#modalBody .muted{color:var(--muted)}
+#modalBody :is(details,.clockHead){border-color:var(--seam)}
+#modalBody summary::marker{color:var(--jewel)}
+#modalBody>details>summary{color:var(--lightgold)}
+#modalBody>details>summary:is(:hover,:focus-visible){color:var(--jewel)}
+#modalBody :is(.dispatch,.timeList li){border-left-color:var(--jewel)}
+#modalBody :is(.diceResult,.mapKey,.clockHead span,.dateCard b){color:var(--jewel)}
+#modalBody :is(.ruleList>div,.premise>div,.calendarColumns section,.kitNotice,.itemCard,.slot){
+  background:var(--pane);
+  border-color:var(--fine);
+  box-shadow:inset 0 1px 0 #ffffff0a;
+}
+#modalBody .kitTabs{
+  background:linear-gradient(110deg,var(--wash),var(--depth));
+  border-color:var(--seam);
+}
+#modalBody .kitTabs button[aria-pressed=true]{
+  color:var(--lightgold);border-color:var(--rim);
+  background:linear-gradient(transparent,color-mix(in srgb,var(--lacquer) 64%,transparent));
+}
+#modalBody .itemCard.worn{border-color:color-mix(in srgb,var(--jewel) 55%,transparent)}
+#modalBody .itemMark{background:linear-gradient(145deg,color-mix(in srgb,var(--rare) 17%,var(--depth)),var(--depth))}
+#modalBody .mini .heroIcon{box-shadow:0 0 0 1px var(--rim),0 0 0 4px var(--depth),0 0 0 5px var(--seam)}
+#modalBody .mini>div{min-width:0}
+#modalBody .plain:not([data-stunt],[data-explain=true]){
+  background:linear-gradient(120deg,#e3f5ff0f,#edffff03),color-mix(in srgb,var(--lacquer) 25%,var(--depth));
+  color:#e4ecee;border-color:var(--fine);box-shadow:inset 0 1px #ffffff0a;
+}
+#modalBody .plain:not([data-stunt],[data-explain=true]) svg{color:var(--rim)}
+#modalBody :is(.plain:not([data-stunt],[data-explain=true]):not(:disabled):hover,.slot[aria-pressed=true],.slot:hover){
+  color:#fff8ed;border-color:var(--rim);background:linear-gradient(110deg,var(--lacquer),var(--wash));
+}
+#modalBody .gold{
+  color:#201b1b;border-color:var(--lightgold);
+  background:linear-gradient(118deg,var(--lightgold),var(--rim));
+  box-shadow:inset 0 1px #fffc,0 2px 9px #03061742;
+}
+#modalBody .gold:not(:disabled):hover{background:var(--lightgold)}
+#modalBody :is(input:not([type=range],[type=checkbox],[type=search]),textarea){
+  color:#eef3f1;background:color-mix(in srgb,var(--depth) 78%,transparent);border-color:var(--fine);
+}
+#modalBody :is(input,textarea)::placeholder{color:#a8b9bb}
+#guide{--g-line:var(--fine);--g-green:var(--jewel)}
+#guide :is(.g-option,.g-roll,.g-genres button,.g-hook)[aria-pressed=true]{
+  color:var(--lightgold);border-color:var(--rim);background:linear-gradient(120deg,var(--lacquer),var(--wash));
+}
+
+/* Six scores share one ruled strip. A stunt chooser has buttons, never .stat. */
+.sheet .details .divider{display:none}
+.details #stats,.statGrid:has(>.stat){
+  --foil:var(--metal,#e6c489);
+  --rail:color-mix(in srgb,var(--foil) 30%,transparent);
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;
+  border-block:1px solid var(--rail);
+  padding-block:6px;
+  background:linear-gradient(90deg,transparent,#07132255 10% 90%,transparent);
+  box-shadow:inset 0 1px #ffffff0b;
+}
+#stats .stat,.statGrid:has(>.stat)>.stat{
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  min-width:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;
+  font-variant-numeric:tabular-nums;
+}
+#stats .stat+.stat,.statGrid:has(>.stat)>.stat+.stat{border-left:1px solid var(--rail)}
+#stats .stat>span,.statGrid:has(>.stat)>.stat>span{
+  white-space:nowrap;line-height:1.4;color:var(--foil);letter-spacing:.025em;font-size:12px;
+}
+#stats .stat>div,.statGrid:has(>.stat)>.stat>div{color:#fff6e6;font-size:18px;line-height:1.2}
+.statGrid:has(>.stat)>.stat small{color:var(--jewel);font-size:14px}
+@media(max-width:480px){
+  #modal>.inlay .corner{width:29px}
+  #modal>.inlay :is(.c2,.c3){width:20px}
+  #modal .modalHeader,#modal:has(#guide) .modalHeader{padding-inline:19px 12px}
+  #modalTitle{font-size:19px;letter-spacing:.06em}
+  #modalBody .mini{gap:14px}
+  #modalBody .mini .heroIcon{width:58px;height:58px}
+  #modalBody .buttonRow{gap:8px}
+  #modalBody .statGrid:has(>.stat)>.stat>div{flex-direction:column;align-items:center;gap:2px}
+}
+@media(max-height:720px){
+  .details #stats{padding-block:4px}
+  #stats .stat{gap:0}
+  #stats .stat>div{font-size:16px}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  #modal,#modal:has(#guide){--opacity:100%;--fine:var(--seam)}
+  #modal::backdrop{background:#040b13e0;backdrop-filter:none;-webkit-backdrop-filter:none}
+}
