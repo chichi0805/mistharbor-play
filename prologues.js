@@ -1,3 +1,4 @@
+import { publishedHook } from './agenda-library.js';
 // Each opening presents something at risk, someone to consult and evidence the
 // player can examine. The cause, the witness's loyalties and the outcome stay open.
 const hook = (name, genre, deadline, contact, stake, clue, first) =>
@@ -138,7 +139,7 @@ function match(table, entry) {
   if (record.name === entry.name) return { ...record.info };
 }
 export function hookInfo(entry) {
-  return match(hooks, entry) ?? {
+  return (publishedHook(entry)?match(hooks, entry):null) ?? {
     genre:'自定冒险', stake:'先弄清谁需要帮助，拖延又会让谁付出代价。',
     first:'/检定 感知 留意现场最容易被忽略的变化',
     contact:'最先发现异常的人', clue:'现场一处与周围不相称的痕迹', deadline:8,

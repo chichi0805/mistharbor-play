@@ -53,7 +53,7 @@ export function breakdown(state) {
     const value = (rules ?? defaultRules).modifiers[name];
     if (value) details.push({ source: name, key, value });
   }
-  const phase=state.prologue?.phase;
+  const phase=!state.dialogue||state.dialogue.mode==='active'?state.prologue?.phase:null;
   if(phase==='抢得先机')details.push({source:phase,key:'parley',value:1});
   if(phase==='错失先机')details.push({source:phase,key:'check',value:-1});
   if ([1, 2].includes(world?.pressure)) {

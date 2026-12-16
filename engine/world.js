@@ -1,4 +1,4 @@
-import {weatherTransition} from './physics.js';
+import { dialogueIntent } from './dialogue.js';
 import { initEquipment, dropEquipment } from './equipment.js';
 import { initialize, environmentAction, locationOf, regionOf } from './conditions.js';
 import { illumination } from './effects.js';
@@ -67,6 +67,9 @@ export function travel(text) {
   return regionOf(text.trim().match(/^(?:(?:我|想|要|打算|决定|直接|先|尝试|现在|再|准备|动身|马上|请|立刻|然后|就)*|\/)(?:前往|去|回到|赶往|走向|进入|返回|登上|探索|转往|走去|来到|奔向|到)(沉钟码头|旧钟楼|守雾灯塔|盐灯街|流沙驿站|赤陶集市|日轮神殿|烽火台)/)?.[1]);
 }
 export function interpret(state, input) {
+  const dialogue=dialogueIntent(input,state.world);
+  if(state.combat&&dialogue)return {kind:'unknown'};
+  if(dialogue)return {kind:'narrate',dialogue,elapsed:dialogue.minutes??1,wait:['wait','sleep','untilMeeting'].includes(dialogue.mode)};
   if (!state.combat && !/[?？吗]|是否|会怎样|的话/.test(input) && travel(input)) return { kind:'narrate', destination:travel(input) };
   const intent = environmentAction(input,state) || parseIntent(input,!!state.combat);
   const { enemy, tier, dc } = describe(state);
@@ -90,7 +93,8 @@ export function progress(state, decision, result, roll) {
     if(item)events.push(item);
   }
   const before = w.pressure;
-  const steps=decision.field==='camp'?2:decision.kind==='rest'?2:decision.kind==='light'?0:1;
+  const talk=decision.kind==='narrate'&&!decision.field&&!decision.destination&&!decision.physical&&!decision.mood&&decision.outdoors===undefined;
+  const steps=decision.detached||decision.dialogue?0:decision.field==='camp'?2:decision.wait||talk?0:decision.kind==='rest'?2:decision.kind==='light'?0:1;
   w.steps += steps;
   w.pressure = Math.min(2,Math.floor(w.steps/e.pace));
 
@@ -99,9 +103,5 @@ export function progress(state, decision, result, roll) {
     w.district=decision.destination;
     w.terrain=pick(terrain,roll);
     events.push('抵达'+locationOf(w)+' · '+w.terrain);
-  }
-  if (decision.kind!=='light' && w.steps % e.weatherEvery < steps) {
-    w.weather=weatherTransition(w,roll);
-    events.push('天气变化 · '+w.weather);
   }
 }

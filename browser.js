@@ -69,7 +69,7 @@ export function connect(){
   dialog=document.createElement('dialog');dialog.className='bridge';
   dialog.innerHTML='<div class="bridgeBody"><small>雾港回声　/　本机连接</small><h2>模型接入</h2>'+
    '<p>剧情由你的模型生成。密钥只在本机助手填写。请勿把密钥写进游戏对话。角色、近期剧情和行动会发送给你选择的服务商。</p>'+
-   '<ol><li>下载并解压 <a href="'+releases+'Harbor-Helper-Windows-x64.zip">Windows 助手 1.3</a>，双击 Start.cmd。<br>'+
+   '<ol><li>下载并解压 <a href="'+releases+'Harbor-Helper-Windows-x64.zip">Windows 助手 1.4</a>，双击 Start.cmd。<br>'+
    '旧版助手请同步升级。已有 Node.js 22.15+ 可用 <a href="'+releases+'Harbor-Helper.zip">跨平台版</a>，运行 <code>node mistharbor.mjs</code>。</li>'+
    '<li>确认终端已就绪，再打开本机授权窗口。使用自己的 API 或已运行的本地 Ollama。服务商可能按用量收费。</li></ol>'+
    '<output></output><div class="buttonRow"><button class="gold" id="pairLocal">打开本机助手</button><button class="plain" id="bridgeClose">返回游戏</button></div></div>';

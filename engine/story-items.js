@@ -56,7 +56,7 @@ export function updateFolio(state,action,result,before){
     item.reaction=result.outcome==='success'?'有人愿意协助核实':'对方有所保留';
     result.events.push('出示 · 「'+item.name+'」 · '+item.reaction);
   }
-  if(action.field==='survey'&&result.outcome==='success')file(surveyPage(state.expedition.archives.at(-1),w.resolved));
+  if(action.field==='survey'&&result.outcome==='success')file(surveyPage(state.expedition.archives.at(-1),w.resolved||action.detached));
   if(!w.resolved&&p&&result.outcome==='success'){
     if(action.kind==='check'&&p.attempts.first==='success'&&before.first!=='success')
       file({id:'trace',type:'quest',name:'核查笔记 · '+p.event,description:p.clue,source:w.location+' · 现场核查',turn});
@@ -73,11 +73,11 @@ export function updateFolio(state,action,result,before){
 // Keep the last spoken line even after many offline rounds. Do not send the
 // whole preface or replay every camp visit on each subsequent model request.
 export function continuity(state,opening,previous){
-  const last=state.history.findLast(t=>['story','intro'].includes(t.source)||!t.source);
+  const last=state.history.findLast(t=>!t.aside&&(['story','intro'].includes(t.source)||!t.source));
   const {world:w,prologue:p}=state;
   return {
     已展示的序文:opening?state.preface:undefined,
-    开场时的取舍:!opening&&state.preface&&!p?.firstChoice&&!w.resolved?state.preface.paragraphs.at(-1):undefined,
+    开场时的取舍:!opening&&state.preface&&p?.phase==='追索中'&&!p?.firstChoice&&!w.resolved?state.preface.paragraphs.at(-1):undefined,
     上段剧情:last?{地点:last.place,起因:last.input,收尾:last.narration.slice(-200),说话人:last.speaker,话音:last.speech}:undefined,
     变化:previous?{原地点:previous.world.location,之前的阶段:previous.world.stage,当前阶段:w.stage,此前局面:previous.prologue?.phase,当前局面:p?.phase}:undefined,
     随身物件:state.storyItems.map(i=>({编号:i.id,名称:i.name,来历:i.source,记载:i.description,出示:i.reaction,去向:i.delivered?'已交存，只留抄本':'在手'})),

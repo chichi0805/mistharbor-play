@@ -1,6 +1,8 @@
+import {absolute,dueAt,detached} from './calendar.js';
 // Score only admissible story beats. The winner changes narrative emphasis,
 // never a die, a quest fact, a speaker's identity or the player's next action.
 const beats={
+  freedom:['自由行动','只演绎此刻的新意图和当地生活。允许没有任务的场景，结束对话后不要追问、强迫承诺或把玩家带回原委托。'],
   opening:['引子','从选中的事件、旧识和待查物件切入，让主角能立即选择。'],
   combat:['交锋','呈现本轮已结算的攻守与敌我位置，保留下一步行动权。'],
   defeat:['落幕','描述倒地的直接后果，不安排新的可执行行动。'],
@@ -32,6 +34,7 @@ export function direct(state,action,result,before) {
   else if(state.combat)add('combat',100,'战斗未结束，禁止转场',true);
   else if(outcome==='opening')add('opening',100,'首次开团',true);
   else if(!before?.resolved&&w.resolved)add('closure',100,'提交证据检定已成功',true);
+  else if(detached(state))add('freedom',100,'玩家已决定暂离当前话题',true);
   else if(events.some(s=>s.startsWith('开局事件 ·')))add('turn',100,'先机状态刚发生变化',true);
   else if(matches(outcome,['escaped','truce','victory']))add('aftermath',100,'遭遇已结束',true);
   else if(action?.destination&&before?.district!==w.district)add('encounter',100,'已抵达新区域',true);
@@ -43,7 +46,7 @@ export function direct(state,action,result,before) {
     if(!w.resolved){
       if(w.stage==='可提交证据')add('proof',83,'已符合结案条件');
       if(!failed)add('evidence',lead?92:action?.kind==='check'?70:39,lead?'有效线索刚增加':'仍有待核实的物件');
-      if(p?.phase==='追索中'&&p.deadline-w.steps<=2)add('urgent',75,'先机窗口仅余两步以内');
+      if(p?.phase==='追索中'&&dueAt(p,w)-absolute(w)<=120)add('urgent',75,'先机窗口不足或等于两小时');
     }else add('aftermath',49,'委托已结案，保留自由探索');
     add('witness',people?80:36,people?'交谈、交涉或信任变化':'可向人物求证');
     if(p?.firstChoice&&history.length>2)add('echo',p.trail.length>1?62:46,'有可回收的选择和因果');

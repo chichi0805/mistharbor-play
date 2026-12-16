@@ -78,6 +78,7 @@ export function createEngine({ model, storage = browserStorage(), locks = global
           model, signal, report:events => report?.([...events]),
         }), previous:current };
     signal.throwIfAborted();
+    if(next.current===current)return view();
     const result = structuredClone({ state:playerView(next.current), undo:!!next.previous });
     if (storage) {
       // Recheck even if a different tab cleared the save while a model was running.

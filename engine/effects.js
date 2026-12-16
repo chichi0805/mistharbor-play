@@ -38,7 +38,7 @@ export function illumination(w) {
   if (w.outdoors && (['清晨','黄昏'].includes(w.time)||w.weather==='晴夜'||w.weather==='晴朗')) return '昏暗';
   return '黑暗';
 }
-export function effects({world:w, hero, simulation:settings}) {
+export function effects({world:w, hero, simulation:settings,dialogue}) {
   if(!w?.climate) return [];
   const light=illumination(w);
   const sun=w.outdoors && w.time==='白天' && !['浓雾','暴雨'].includes(w.weather);
@@ -54,7 +54,7 @@ export function effects({world:w, hero, simulation:settings}) {
     eclipse:priest&&light==='黑暗',ranger:/游侠/.test(hero.role)&&w.outdoors&&['密林','山地'].includes(w.climate),
     bard:/吟游诗人/.test(hero.role),fighter:/战士/.test(hero.role)&&w.terrain==='狭道',mage:/法师/.test(hero.role),
     anger:w.mood==='愤怒',fear:w.mood==='恐惧',hope:w.mood==='振奋',trusted:w.trust>=2,distrusted:w.trust<=-2,
-    evidence:w.leads>=2,stressed:w.pressure===2&&w.leads<2,wounded:hero.hp*4<=hero.maxHp,
+    evidence:(!dialogue||dialogue.mode==='active')&&w.leads>=2,stressed:(!dialogue||dialogue.mode==='active')&&w.pressure===2&&w.leads<2,wounded:hero.hp*4<=hero.maxHp,
   };
   return traits.filter(t=>active[t.when]).map(t=>({source:t.source,key:t.key,value:settings?.weights?.[t.id]??t.value})).filter(t=>t.value);
 }

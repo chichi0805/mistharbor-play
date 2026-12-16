@@ -152,13 +152,13 @@ export function advancePhysics(state, action, elapsed, before, events = []) {
   // A caller may have retained the old world with a shallow copy.
   const prior = w.physics;
   const p = { ...prior, zones:{...prior.zones}, balance:{...prior.balance} };
-  const moving = !!action.destination || w.district !== before.district;
+  const moving = ['stroll','job'].includes(action.dialogue?.mode) || !!action.destination || w.district !== before.district;
   const wading = action.physical === 'wade';
   const drying = action.physical === 'dry';
   const outdoors = moving || w.outdoors !== false;
   p.sheltered = outdoors && !moving && !wading && action.physical !== 'leave'
     && (action.physical === 'shelter' || prior.sheltered);
-  const resting = action.kind === 'rest' || !!action.wait || drying;
+  const resting = action.kind === 'rest' || !!action.wait || action.sleep === true || drying;
   const combat = ['engage','attack','guard','stunt','flee','terrain'].includes(action.kind);
   const effort = resting ? 0 : wading ? 1.8 : combat ? 2 : moving ? 1.2 : 0.45;
   const ground = before.terrain === '高处' ? null : before.district;
@@ -167,7 +167,9 @@ export function advancePhysics(state, action, elapsed, before, events = []) {
   for (let minute = 0; minute < elapsed; minute++) {
     const step = Math.min(1, elapsed - minute);
     const dt = step / 60;
-    const air = atmosphere(before,(hour(before) + (minute + step/2) / 60) % 24);
+    // Add integer minutes before converting to hours. The same minute then
+    // samples exactly the same air even if a wait was split across turns.
+    const air = atmosphere(before,((before.minutes ?? 720) + minute + step/2) % 1440 / 60);
     waterStep(p,air,infiltrationFactor,dt);
     const fire = before.light === '魔法火把' || (before.light === '普通火把'
       && before.lightLeft > minute && !(air.rain && outdoors));
@@ -175,9 +177,15 @@ export function advancePhysics(state, action, elapsed, before, events = []) {
   }
   snapshot(w,p);
   w.physics = p;
+  if (events) physicsEvents(before,w,action,events,prior);
+}
+
+// Long actions defer these messages until all weather intervals have elapsed.
+export function physicsEvents(before,w,action,events,prior=before.physics) {
+  const p = w.physics;
   if (prior.sheltered !== p.sheltered) events.push(p.sheltered ? '遮蔽 · 找到背风处' : '遮蔽 · 离开背风处');
   if (puddles(w,p) !== puddles(before,prior)) events.push(puddles(w,p) ? '路况 · 脚下积水' : '路况 · 不再受积水影响');
-  if (wading || drying || (prior.wetness >= 50) !== (p.wetness >= 50)) {
+  if (action.physical === 'wade' || action.physical === 'dry' || (prior.wetness >= 50) !== (p.wetness >= 50)) {
     events.push('衣物湿度 · ' + Math.round(prior.wetness) + '% → ' + Math.round(p.wetness) + '%');
   }
   for (const [key, threshold, label] of [['cold',35,'湿冷'], ['heat',35,'暑热'], ['fatigue',50,'疲劳'], ['fatigue',80,'精疲力竭']]) {

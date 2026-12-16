@@ -1,3 +1,4 @@
+import { startEngine, resizeStage, primeFrame } from './runtime.js';
 import { drawActors } from './actors.js';
 import { skyTheme } from './sky.js';
 
@@ -785,7 +786,7 @@ function resize(){
   H=Math.max(110,Math.min(166,Math.round(520/ratio)));W=Math.max(240,round(H*ratio));
   canvas.width=base.width=horizon.width=W;canvas.height=base.height=horizon.height=H;
   ctx.imageSmoothingEnabled=c.imageSmoothingEnabled=skyLayer.imageSmoothingEnabled=false;
-  rebuild();animate();mirror();
+  resizeStage();rebuild();animate();mirror();primeFrame();
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let scheduled=false;
@@ -801,15 +802,18 @@ function mirror(){
   out.drawImage(canvas,0,0);
 }
 function schedule(){
-  if(scheduled||!subject||document.hidden||reduced.matches)return;
+  if(document.body.dataset.renderer==='phaser'||scheduled||!subject||document.hidden||reduced.matches)return;
   scheduled=true;
   requestAnimationFrame(frame);
 }
 function frame(ms){
   scheduled=false;
   if(document.hidden||reduced.matches)return;
-  schedule();
-  if(!W||ms-lastFrame<50)return;
+  if(document.body.dataset.renderer==='phaser')return;
+  schedule();renderFrame(ms);
+}
+function renderFrame(ms){
+  if(!W||ms-lastFrame<42)return;
   t=ms/1000;lastFrame=ms;
   animate();mirror();
 }
@@ -827,9 +831,11 @@ export function paintScene(state){
       else schedule();
     });
     document.addEventListener('visibilitychange',schedule);
+    document.addEventListener('harbor-render-fallback',schedule);
     schedule();
   }
   resize();
+  if(first)startEngine(canvas,renderFrame);
 }
 export function mountPanorama(node){
   panorama=document.createElement('canvas');

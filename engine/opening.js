@@ -1,3 +1,4 @@
+import {absolute,dueAt,clockText} from './calendar.js';
 import { hookInfo, backgroundInfo } from '../prologues.js';
 
 // Public selections contain IDs only. Hidden material, attribute gains and slots
@@ -24,7 +25,7 @@ export function createPrologue({premise,world}) {
   return {
     ...entry,...backgroundInfo(premise.backgrounds),event:premise.hooks.name,
     phase:'追索中',route:'',firstChoice:null,trail:[],attempts:{},
-    since:{leads:world.leads,trust:world.trust},deadline:world.steps+entry.deadline,
+    since:{leads:world.leads,trust:world.trust},deadline:entry.deadline,dueAt:absolute(world)+entry.deadline*60,
     secured:world.leads>=3,supported:world.trust>=1,
   };
 }
@@ -32,15 +33,17 @@ export function prologueView(state){
   const p=state.prologue;
   if(!p)return null;
   const {since, ...publicFacts}=p;
-  return {...publicFacts,remaining:Math.max(0,p.deadline-state.world.steps)};
+  const due=dueAt(p,state.world),remainingMinutes=p.phase==='追索中'?Math.max(0,due-absolute(state.world)):0;
+  return {...publicFacts,dueAt:due,deadlineText:clockText(due),remainingMinutes,remaining:Math.ceil(remainingMinutes/60)};
 }
 
 function path(action){
+  if(action.detached||action.dialogue||action.wait)return '';
   if(action.destination)return '实地走访';
   if(action.field&&action.field!=='survey')return '';
   if(action.kind==='engage')return '正面迎战';
   if(action.kind==='check')return action.stat==='cha'?'争取人心':'调查取证';
-  if(action.kind==='narrate'&&!action.wait&&!action.mood&&action.outdoors===undefined)return '打听消息';
+
   return '';
 }
 
@@ -48,25 +51,27 @@ export function advancePrologue(state,action,input,result,before){
   const {world:w,prologue:p}=state;
   if(!p||p.phase==='已结案')return;
   const outcome=result.outcome,events=result.events;
-  const marker={step:w.steps,action:input.slice(0,120),outcome,location:w.location};
+  const minute=absolute(w),due=dueAt(p,before);
+  const marker={step:w.steps,minute,action:input.slice(0,120),outcome,location:w.location};
   const route=path(action);
   if(!p.firstChoice&&route){
     p.firstChoice=marker;p.route=route;
   }
   // Identify a player's chosen lead by the complete locally authored command.
   // Repeating a lead can never award a second story flag.
-  const lead=action.kind==='check'&&(input===p.first?'first':input===p.approach?'approach':null);
+  const lead=!action.detached&&action.kind==='check'&&(input===p.first?'first':input===p.approach?'approach':null);
   if(lead&&p.attempts[lead]!=='success')p.attempts[lead]=outcome;
   p.secured ||= (!lead && w.leads>before.leads)||p.attempts.first==='success';
   p.supported ||= (!lead && w.trust>before.trust)||p.attempts.approach==='success';
   const old=p.phase;
+  const engaged=!action.detached&&((lead&&outcome==='success')||w.leads>before.leads||w.trust>before.trust);
   if(w.resolved)p.phase='已结案';
-  else if(p.secured&&p.supported&&old==='追索中'&&w.steps<=p.deadline)p.phase='抢得先机';
-  else if(p.secured&&p.supported&&old==='错失先机')p.phase='挽回局势';
-  else if(w.steps>=p.deadline&&old==='追索中')p.phase='错失先机';
+  else if(engaged&&p.secured&&p.supported&&old==='追索中'&&minute<=due&&minute>absolute(before))p.phase='抢得先机';
+  else if(engaged&&p.secured&&p.supported&&old==='错失先机')p.phase='挽回局势';
+  else if(minute>=due&&old==='追索中')p.phase='错失先机';
   if(old!==p.phase)events.push('开局事件 · '+p.event+' · '+p.phase);
-  if(lead||old!==p.phase||before.leads!==w.leads||before.trust!==w.trust||
-    action.destination||['victory','escaped','truce','defeat'].includes(outcome)){
+  if(old!==p.phase||(!action.detached&&(lead||before.leads!==w.leads||before.trust!==w.trust||
+    action.destination||['victory','escaped','truce','defeat'].includes(outcome)))){
     p.trail=[...p.trail,{...marker,phase:p.phase}].slice(-5);
   }
 }

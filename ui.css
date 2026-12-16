@@ -690,4 +690,62 @@ dialog.kit{width:min(1060px,96vw)}
 @media(max-width:410px){
   .scene .conditions .logIcon{left:calc(100vw - 190px)}
 }
+.timeTag,.dispatches summary{display:block;margin-top:10px;color:#9fc9c2;font:13px/1.65 var(--ui);text-align:left;cursor:pointer}
+.dispatches summary{display:list-item;color:#e5c58f}
+.dispatch,.timeList li{border-left:2px solid #638984;padding:3px 12px;color:#d0dcd9;margin-block:10px;font-size:14px;line-height:1.75}
+.dispatch small,.timeList small{display:block;letter-spacing:.04em;color:var(--gold)}
+.localBar button.clockDue{color:#8cf5d5}
+.clockHead{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #9e90604d;padding:2px 0 14px;margin-bottom:14px}
+.clockHead small{font-size:14px;color:#a8c4c5}
+.clockHead span,.dateCard b{color:#99d6ba}
+#modalBody .clockHead h3{font:600 25px/1.5 var(--serif);margin:2px 0 0}
+.calendarColumns{display:grid;grid-template-columns:1.2fr 1fr;gap:15px;align-items:start}
+.calendarColumns>div{display:grid;gap:12px;min-width:0}
+.calendarColumns section{border:1px solid #3c5159;border-radius:9px;background:#111c23aa;padding:14px;font-size:14px}
+.calendarColumns .plain{font-size:14px;padding:7px 10px}
+.calendarColumns .buttonRow{gap:7px}
+#modalBody .calendarColumns p{font-size:14px;color:#b6c7ca;line-height:1.7;margin:8px 0 0}
+#modalBody .calendarColumns h3{margin-bottom:11px}
+.timeForm{display:flex;align-items:flex-end;gap:10px;margin-top:12px}
+.timeForm label{flex:1;color:#b6c7ca}
+#modalBody .timeForm input{height:42px;padding:6px 10px;color-scheme:dark;margin-bottom:0}
+#modalBody #waitPreview{color:#ecd3a5}
+.timeList{padding:0;list-style:none;margin:0}
+.timeList li:last-child{margin-bottom:0}
+.dateCard{background:#182e32;border-radius:7px;padding:12px;margin-bottom:12px}
+.dateCard .buttonRow{margin-top:8px}
+@media(max-width:690px){
+  .calendarColumns{grid-template-columns:minmax(0,1fr)}
+  .calendar #modalBody{padding:13px}
+  .localBar .dangerHint{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0;display:block}
+  .localBar>button:not(.dangerHint){flex-shrink:0}
+}
+@media(max-width:440px){.localBar button svg{display:none}.localBar{gap:10px}.clockHead small{font-size:12px}}
+/* The scene's low-resolution backing store is sized independently of CSS. */
+.worldCanvas,.routeCanvas{position:absolute!important;inset:0;width:100%!important;height:100%!important;image-rendering:pixelated;display:block}
+.worldCanvas{z-index:-2;pointer-events:none}
+#atlas{user-select:none;position:relative;isolation:isolate;aspect-ratio:384/208;overflow:hidden;background:#172f36;border:1px solid #917959;border-radius:10px}
+#atlas .stop{position:absolute;transform:translate(-50%,4px);z-index:1;border:1px solid #b89865;color:#ffeec9;background:#101e25ed;border-radius:5px;font-size:14px;font-weight:600;padding:5px 10px;min-height:28px;box-shadow:0 2px 5px #0007;white-space:nowrap}
+#atlas .homeStop{color:#91efda;border-color:#78c5b3}
+#atlas .stop:hover,#atlas .stop:focus-visible,#atlas .stop[aria-pressed=true]{background:#ffe2a4;color:#222b30;border-color:#ffeab9}
+#atlas .homeStop[aria-pressed=true]{background:#8dd4bb;border-color:#abf5dd}
+.mapKey,.routeCard,.routeButtons{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mapKey{font-size:13px;color:#95cbbd;margin:0 0 10px}
+#routeTime{color:#d6ccb5}
+.routeCard{margin:18px 0 5px}
+.routeButtons{flex-shrink:0;flex-wrap:wrap}
+#atlasGo{background:linear-gradient(145deg,#f2d495,#d7ab64);color:#1d242a;font-weight:650;border-radius:7px;padding:11px 18px}
+#atlasGo:enabled:hover{background:#ffdfa5}
+#atlasGo:disabled{background:#475055;color:#cccfcb}
+.atlasPanel #modalBody h3,.atlasPanel #modalBody p{margin:0}
+.atlasPanel #modalBody p{font-size:14px}
+.atlasPanel #modalBody .mapNote{margin-top:10px;color:#a5b6b7;font-size:13px}
+.atlasPanel #modalBody .mapNote.warning{color:#f5c285}
+@media(max-width:640px){
+  .atlasPanel #modalBody{padding:12px}
+  #atlas .stop{font-size:12px;padding:3px 5px;min-height:24px}
+  .routeCard{display:grid;gap:12px}
+  .routeButtons button{font-size:14px;flex:1;padding:9px 8px}
+  .mapKey{font-size:12px}
+}
 

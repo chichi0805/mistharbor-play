@@ -115,11 +115,12 @@ export function planExpedition(state,key,dc){
 function aftermath(state,start,action,result,phase) {
   const w=state.world,p=state.prologue,changed=p&&phase!==p.phase;
   const condition=action.field;
-  if(changed&&p.phase==='错失先机')return '等你再腾出手，原先约好的时辰已经过去。'+(p.secured?'手里还有凭据，得找个肯听你把话说完的人。':'还有一条路可走，回到最早有人报信的地方，查查他们漏掉了什么。');
+  if(action.detached&&['survey','wait','camp'].includes(condition))return '';
+  if(changed&&!action.detached&&p.phase==='错失先机')return '等你再腾出手，原先的时限已经过去。'+p.stake+(p.secured?'你手里还留着凭据。':p.followup?'还能换个办法，'+p.followup+'。':'');
   if(changed&&p.phase==='抢得先机')return '现在，愿意听你说明原委的人和能摆在桌上的凭据都有了。趁消息还没传开，几处说法可以分头核对。';
-  if(changed&&p.phase==='挽回局势')return '约定的时辰已经错过，好在这回终于有了能让人重新坐下谈的凭据。';
+  if(changed&&p.phase==='挽回局势')return '最初的时机已经错过，好在这回终于有了能让人重新坐下谈的凭据。';
   if(!start.resolved&&start.stage!==w.stage&&w.stage==='可提交证据')return '你把相互印证的几条记录排在一起。把它们交给委托人之前，还有最后一次核对的机会。';
-  if(condition==='survey'&&result.outcome==='success'&&!w.resolved){
+  if(condition==='survey'&&result.outcome==='success'&&!w.resolved&&!action.detached){
     const older=state.expedition.archives.at(-2);
     if(older)return '把这页和'+older.location+'的「'+older.site+'」并排放好，两处的证人就能各自指认自己看过的那一页。';
     const task=state.storyItems?.find(i=>i.id==='commission');
@@ -157,7 +158,7 @@ export function resolveExpedition(state,action,result,start){
     if(result.outcome==='success'){
       pack.archives.push({site,location:start.location,day:start.day,turn:state.history.length+1,proof});
       clue=site+' · '+proof;
-      text='你在手记里画下'+site+'。'+proof+' 这处痕迹和委托究竟有没有关系，还得向人求证。';
+      text='你在手记里画下'+site+'。'+proof+(action.detached||w.resolved?' 这张速写夹进了行旅手记。':' 这处痕迹和委托究竟有没有关系，还得向人求证。');
       result.events.push('勘记 · '+site+' 已归档');
     }else text='你在'+site+'附近反复查看，仍然没能分清新旧痕迹。可以换个时间再来。';
   }else if(key==='forage'){
