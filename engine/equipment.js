@@ -4,7 +4,12 @@ const chances = [50, 25, 12, 5, 1];
 const attuneLimit = 3;
 const stats = ['attack', 'damage', 'ac', 'initiative', 'stunt', 'flee', 'parley', 'check',
   'str', 'dex', 'con', 'int', 'wis', 'cha', 'heal'];
-const legacy = ['潮汐护符', '鹰眼指环', '赤铜徽章', '雾行靴', '回声吊坠'];
+// This dedicated slot is accounted for by rules.breakdown, never by equipmentEffects.
+// The fallback values also support a preview constructed without a project.
+const legacy = {
+  潮汐护符:['ac',1], 鹰眼指环:['attack',1], 赤铜徽章:['damage',1],
+  雾行靴:['flee',2], 回声吊坠:['parley',2],
+};
 
 function item(id, name, slot, rarity, weight, effects, description, extras = {}) {
   return { id, name, slot, rarity, weight, effects, description, attune: false, group: '', armor: 0,
@@ -62,7 +67,7 @@ export function validateEquipment(config) {
     if (!text(entry.name, 32) || !text(entry.description, 240) || !(entry.group === '' || text(entry.group, 24))) {
       throw new Error('请检查装备名称、描述和同名效果。');
     }
-    if (legacy.includes(entry.name)) throw new Error('该名称已用于独立饰品槽。');
+    if (Object.hasOwn(legacy,entry.name)) throw new Error('该名称已用于独立饰品槽。');
     if (!slots.includes(entry.slot) || !rarities.includes(entry.rarity) || typeof entry.attune !== 'boolean') {
       throw new Error(`${entry.name} 的部位、稀有度或同调设置无效。`);
     }
@@ -112,30 +117,36 @@ function inventory(state) {
   return { held, index: new Map(held.map(entry => [entry.id, entry])), load, tier };
 }
 
-function evaluate(state, bag, worn) {
-  const { hero, equipment } = state;
-  const rows = [], reasons = new Map();
-  const names = new Set([state.world?.gear]), groups = new Set();
+function armorValue(hero,entry) {
+  const dex = Math.floor((hero.stats.dex - 10) / 2);
+  const bonus = entry.dexCap ? Math.min(dex,entry.dexCap) : 0;
+  return entry.armor + bonus;
+}
+
+function evaluate(state, bag, worn, attuned = state.equipment.attuned) {
+  const { hero } = state;
+  const rows = [], active = new Set(), conflicts = new Map();
+  const names = new Map(), groups = new Map();
+  const accessory = state.world?.gear;
+  if (accessory) names.set(accessory,{ id:null, name:accessory, slot:'独立饰品' });
   function add(source, key, value) {
     if (value) rows.push({ source, key, value });
   }
   for (const id of worn) {
     const entry = bag.index.get(id);
-    if (!entry) continue;
-    if (entry.minStr > hero.stats.str) reasons.set(id, `需要力量 ${entry.minStr}`);
-    else if (entry.attune && !equipment.attuned.includes(id)) reasons.set(id, '尚未同调');
-    else if (names.has(entry.name) || (entry.group && groups.has(entry.group))) reasons.set(id, '同名效果不叠加');
-    else {
-      names.add(entry.name);
-      if (entry.group) groups.add(entry.group);
-      if (entry.armor) {
-        const dex = Math.floor((hero.stats.dex - 10) / 2);
-        const bonus = entry.dexCap ? Math.min(dex, entry.dexCap) : 0;
-        add(entry.name, 'ac', entry.armor + bonus - hero.ac);
-      }
-      for (const [key, value] of Object.entries(entry.effects)) add(entry.name, key, value);
+    if (!entry || entry.minStr > hero.stats.str || (entry.attune && !attuned.includes(id))) continue;
+    const byName = names.get(entry.name), byGroup = groups.get(entry.group);
+    if (byName || byGroup) {
+      conflicts.set(id, [...new Set([byName,byGroup].filter(Boolean))]);
+      continue;
     }
+    active.add(id);
+    names.set(entry.name,entry);
+    if (entry.group) groups.set(entry.group,entry);
+    if (entry.armor) add(entry.name, 'ac', armorValue(hero,entry) - hero.ac);
+    for (const [key, value] of Object.entries(entry.effects)) add(entry.name, key, value);
   }
+  const loadStart = rows.length;
   const { tier, load } = bag;
   if (tier) {
     add(load.burden, 'flee', -2 * tier);
@@ -143,7 +154,7 @@ function evaluate(state, bag, worn) {
     if (tier >= 2) add(load.burden, 'initiative', -tier);
     if (tier === 3) add(load.burden, 'stunt', -3);
   }
-  return { rows, reasons };
+  return { rows, active, conflicts, loadStart };
 }
 
 export function equipmentEffects(state) {
@@ -162,40 +173,154 @@ function difference(before, after) {
   return Object.fromEntries(Object.entries(delta).filter(([, value]) => value !== 0));
 }
 
+const summary = entry => entry ? { id:entry.id, name:entry.name, slot:entry.slot } : null;
+const operations = { wear:'穿戴', remove:'卸下', attune:'同调', release:'解除同调' };
+
+function accessoryView(state) {
+  const name = state.world?.gear;
+  if (!Object.hasOwn(legacy,name)) return null;
+  const [key,fallback] = legacy[name];
+  // A legacy save with a partial modifiers table has no bonus for its missing
+  // entries. This follows rules.breakdown's project-or-default selection.
+  const value = state.rules ? (state.rules.modifiers?.[name] ?? 0) : fallback;
+  return { name, key, value, note:'独立饰品的修正已计入总效果。切换只替换此槽，不占身体部位、同调名额或负重。' };
+}
+
+function strengthReason(state,entry) {
+  const strength = state.hero.stats.str;
+  if (strength >= entry.minStr) return '';
+  return `需要力量 ${entry.minStr}，当前力量 ${strength}。请改穿力量要求不超过 ${strength} 的装备，检定加值不计入门槛。`;
+}
+
+function lockReason(state) {
+  if (state.defeated || state.hero.hp <= 0) return '角色已倒地，无法调整装备。请先回退到可行动的进度或另开冒险。';
+  if (state.combat) return '战斗中不能调整装备，请在战斗结束后再试。';
+  return '';
+}
+
+function attunementNote(bag,attuned) {
+  const count = attuned.length;
+  if (count < attuneLimit) return `同调已用 ${count}/${attuneLimit}。卸下后仍占名额，解除同调才会腾出位置。`;
+  const names = attuned.map(id => bag.index.get(id)?.name).filter(Boolean);
+  return `同调已达上限 ${count}/${attuneLimit}。请先解除其中一件的同调（${names.join('、')}）。卸下不会腾出名额。`;
+}
+
+// A block prevents the operation. A dormant effect can still be worn or attuned.
+function blockedOperations(state,entry,full) {
+  const worn = state.equipment.worn.includes(entry.id);
+  const attuned = state.equipment.attuned.includes(entry.id);
+  const lock = lockReason(state);
+  const noBond = entry.attune ? '' : '这件装备无需同调。';
+  return {
+    wear:lock || (worn ? '该物品已穿戴。' : strengthReason(state,entry)),
+    remove:lock || (worn ? '' : '尚未穿戴该物品。'),
+    attune:lock || noBond || (attuned ? '这件装备已同调。' : full),
+    release:lock || noBond || (attuned ? '' : '这件装备尚未同调。'),
+  };
+}
+
+function inactiveReason(state,bag,entry,conflicts,attuned) {
+  const strength = strengthReason(state,entry);
+  if (strength) return strength;
+  if (entry.attune && !attuned.includes(entry.id)) {
+    if (attuned.length >= attuneLimit) return '尚未同调。' + attunementNote(bag,attuned);
+    return `尚未同调。可先穿戴，需同时满足穿戴和同调才会启用修正。当前已用 ${attuned.length}/${attuneLimit} 个名额。`;
+  }
+  if (!conflicts) return '';
+  const owners = conflicts.map(other => other.slot+'「'+other.name+'」').join('、');
+  const group = conflicts.some(other => entry.group && other.group === entry.group) ? '「'+entry.group+'」' : '';
+  const solution = conflicts.length === 1 && conflicts[0].attune ? '请先卸下该件或解除其同调。' : '请先卸下冲突装备。';
+  return `同名效果${group}不叠加，${owners}优先生效。${solution}`;
+}
+
+function changeList(a,b,bag) {
+  return [...a].filter(id => !b.has(id)).map(id => bag.index.get(id).name);
+}
+
 export function equipmentView(state) {
   if (!state.equipment) return null;
   const gear = state.equipment;
   const bag = inventory(state);
-  const { rows, reasons } = evaluate(state, bag, gear.worn);
+  const now = evaluate(state,bag,gear.worn);
+  const accessory = accessoryView(state);
+  const separate = accessory?.value ? [{key:accessory.key,value:accessory.value}] : [];
+  const sources = {
+    equipment:difference([],now.rows.slice(0,now.loadStart)),
+    burden:difference([],now.rows.slice(now.loadStart)),
+    accessory:difference([],separate),
+  };
+  const totals = difference([],now.rows.concat(separate));
+  const attuneNote = attunementNote(bag,gear.attuned);
+  const full = gear.attuned.length >= attuneLimit ? attuneNote : '';
+  const {weight,capacity,threshold,heavyThreshold,burden} = bag.load;
+  const loadNote = `当前${burden}，共 ${weight} 磅。超过 ${threshold} 磅为负重，超过 ${heavyThreshold} 磅为重负，超过 ${capacity} 磅为超载。卸下后物品仍在背包，重量不变。`;
   const items = bag.held.map(entry => {
-    const worn = gear.worn.includes(entry.id), attuned = gear.attuned.includes(entry.id);
-    const preview = evaluate(state, bag, toggle(gear.worn, entry, bag));
-    const reason = (worn ? reasons : preview.reasons).get(entry.id) ?? '';
-    const delta = !worn && state.hero.stats.str < entry.minStr ? null : difference(rows, preview.rows);
-    return { ...entry, worn, attuned, active: worn && !reason, reason, delta };
+    const {id} = entry;
+    const worn = gear.worn.includes(id), attuned = gear.attuned.includes(id);
+    const active = now.active.has(id);
+    const blocked = blockedOperations(state,entry,full);
+    const nextWorn = toggle(gear.worn,entry,bag);
+    const replaced = !worn && gear.worn.find(other => bag.index.get(other)?.slot === entry.slot);
+    const strength = strengthReason(state,entry);
+    const afterToggle = !worn && strength ? null : evaluate(state,bag,nextWorn);
+    const conflicts = (worn ? now : afterToggle)?.conflicts.get(id);
+    const reason = inactiveReason(state,bag,entry,conflicts,gear.attuned);
+    const status = active ? '已生效' : strength ? '力量不足' : !worn ? (attuned ? '已同调未穿戴' : '未穿戴')
+      : conflicts ? '同名冲突' : '待同调';
+    let hint = reason || (active ? '已穿戴，物品效果已计入总效果。' : '穿戴后生效。');
+    if (attuned && !worn) hint = '已占用同调名额。' + hint;
+    if (entry.slot === '肩背' && (!strength || worn)) hint += '穿上即可减少淋雨，不受同调和同名冲突影响。';
+    if (entry.armor && !strength) {
+      const total = armorValue(state.hero,entry);
+      const dex = entry.dexCap ? `敏捷调整上限 ${entry.dexCap}，实际计入 ${total-entry.armor}` : '不计敏捷调整';
+      hint += `防具生效时，基础护甲由 ${state.hero.ac} 替换为 ${total}（防具 ${entry.armor}，${dex}）。`;
+    }
+    function describe(next,ids,bonds) {
+      const isWorn = ids.includes(id);
+      return {
+        activeIds:[...next.active],
+        before:totals,
+        after:difference([],next.rows.concat(separate)),
+        delta:difference(now.rows,next.rows),
+        enabled:changeList(next.active,now.active,bag),
+        disabled:changeList(now.active,next.active,bag),
+        active:next.active.has(id),
+        reason:isWorn ? inactiveReason(state,bag,entry,next.conflicts.get(id),bonds)
+          : bonds.includes(id) ? '未穿戴，仍占用同调名额。' : '未穿戴。',
+      };
+    }
+    const preview = afterToggle && describe(afterToggle,nextWorn,gear.attuned);
+    let attunePreview = null, potential = null;
+    if (entry.attune && (attuned || !full)) {
+      const bonds = attuned ? gear.attuned.filter(other => other !== id) : [...gear.attuned,id];
+      const afterBond = worn ? evaluate(state,bag,gear.worn,bonds) : now;
+      attunePreview = describe(afterBond,gear.worn,bonds);
+      if (!attuned && !strength) {
+        potential = worn ? attunePreview : describe(evaluate(state,bag,nextWorn,bonds),nextWorn,bonds);
+      }
+    }
+    return { ...entry, worn, attuned, active, status, hint, reason, blocked,
+      replaces:summary(bag.index.get(replaced)), conflict:summary(conflicts?.[0]),
+      delta:preview?.delta ?? null, preview, attunePreview, potential };
   });
-  return structuredClone({ items, slots, owned: gear.owned, worn: gear.worn, attuned: gear.attuned,
-    ...bag.load, attuneLimit, breakdown: rows });
+  return structuredClone({ items, slots, owned:gear.owned, worn:gear.worn, attuned:gear.attuned,
+    ...bag.load, attuneLimit, breakdown:now.rows, totals, sources, accessory, attuneNote, loadNote });
 }
 
 export function changeEquipment(state, id, op) {
-  if (state.combat || state.defeated || state.hero.hp <= 0) throw new Error('请在战斗外且未倒地时调整装备。');
+  const lock = lockReason(state);
+  if (lock) throw new Error(lock);
   const gear = state.equipment;
   const bag = inventory(state);
   const entry = bag.index.get(id);
   if (!entry) throw new Error('背包里没有这件装备。');
-  const worn = gear.worn.includes(id), attuned = gear.attuned.includes(id);
-  if (op === 'wear' || op === 'remove') {
-    if (op === 'wear' && entry.minStr > state.hero.stats.str) throw new Error(`穿戴需要至少 ${entry.minStr} 点力量。`);
-    if ((op === 'wear') === worn) throw new Error(worn ? '该物品已穿戴。' : '尚未穿戴该物品。');
-    gear.worn = toggle(gear.worn, entry, bag);
-  } else if (op === 'attune' || op === 'release') {
-    if (!entry.attune) throw new Error('该物品无需同调。');
-    if ((op === 'attune') === attuned) throw new Error(attuned ? '该物品已同调。' : '该物品未同调。');
-    if (op === 'attune' && gear.attuned.length >= attuneLimit) throw new Error('同调上限为三件，请先解除一件。');
-    gear.attuned = attuned ? gear.attuned.filter(other => other !== id) : [...gear.attuned, id];
-  } else throw new Error('未知装备操作。');
-  return `${({ wear: '穿戴', remove: '卸下', attune: '同调', release: '解除同调' })[op]} · ${entry.name}`;
+  if (typeof op !== 'string' || !Object.hasOwn(operations,op)) throw new Error('未知装备操作。');
+  const full = gear.attuned.length >= attuneLimit ? attunementNote(bag,gear.attuned) : '';
+  const error = blockedOperations(state,entry,full)[op];
+  if (error) throw new Error(error);
+  if (op === 'wear' || op === 'remove') gear.worn = toggle(gear.worn,entry,bag);
+  else gear.attuned = op === 'release' ? gear.attuned.filter(other => other !== id) : [...gear.attuned,id];
+  return operations[op]+' · '+entry.name;
 }
 
 export function dropEquipment(state, roll) {

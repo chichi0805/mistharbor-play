@@ -1,3 +1,5 @@
+import {setSky} from './sky.js';
+import {wardrobe,storyPage} from './wardrobe.js';
 import { setupGuide, bindGuide, guideData } from './guide.js';
 import { createSoundscape, createMixer } from './soundscape.js';
 import { heroIndex,paintHero,mountPortraits,speakerImage } from './faces.js';
@@ -107,7 +109,7 @@ function resultSummary(events) {
       fragments.push((player?'造成 ':'受到 ')+Math.max(1,Number(damage[1]))+' 点伤害');
     } else if (event.endsWith('· 未命中')) fragments.push(event.includes('· 你攻击') ? '你未命中' : '对手未命中');
     if (healed) fragments.push('恢复 '+healed[1]+' 点生命');
-    if (/^(勘记|交易|搜集|扎营) · /.test(event)) fragments.push(event);
+    if (/^(出示|交付|勘记|交易|搜集|扎营) · /.test(event)) fragments.push(event);
     if (event.startsWith('先攻')) fragments.push(event.includes('· 你先手') ? '你先手' : '对手先手');
     if (/^(战利品|光源失效|光源耗尽|委托阶段|开局事件) · /.test(event)) fragments.push(event.split(' · ').at(-1));
     if (event.includes('战斗胜利')) fragments.push('战斗胜利');
@@ -120,21 +122,43 @@ function diceLines(events, index = null) {
   return index===null ? '<div class="events">'+summary+'</div>' :
     '<button class="events" data-log="'+index+'" title="详细战斗日志">'+summary+icon('more',14)+'</button>';
 }
+function preface(){
+  const book=state.preface;
+  return book?'<section class="proseIntro"><h4>'+html(book.title)+'</h4>'+book.paragraphs.map(p=>'<p>'+html(p)+'</p>').join('')+'</section>':'';
+}
 function entry(turn, latest, index) {
+  const acquired=state.storyItems.filter(i=>i.turn===index+1||i.deliveredTurn===index+1);
+  const link=acquired.length?'<button class="receiptLink" data-tab="story">'+icon('bag',16)+
+    (acquired.some(i=>i.deliveredTurn===index+1)?'结案归档 · ':'收入行囊 · ')+html(acquired.map(i=>i.name).join('、'))+' ›</button>':'';
   return '<article class="entry">'+(turn.input ? userLine(turn.input) : '')+
     diceLines(turn.events,index)+
     '<div class="line"><div class="face">'+icon('gm',28)+'</div><div class="voice"><h3>'+(({combat:'战斗记录',field:'行旅手记',intro:'本地序幕'})[turn.source]||'地下城主')+
     (latest ? '<span class="status">'+(state.defeated ? '已结束' : state.combat ? '你的回合' : '探索中')+'</span>' : '')+
-    '</h3><p>'+html(turn.narration)+'</p>'+
+    '</h3>'+(index===0?preface():'')+'<p class="sceneText">'+html(turn.narration)+'</p>'+
     (turn.speech ? '<blockquote class="speech">'+speakerImage(turn.speaker,state.prologue?.contact)+'<div>'+(turn.speaker ? '<b>'+html(turn.speaker)+'</b>' : '')+
-      '“'+html(turn.speech.replace(/^[“「]|[”」]$/g,''))+'”</div></blockquote>' : '')+'</div></div></article>';
+      '“'+html(turn.speech.replace(/^[“「]|[”」]$/g,''))+'”</div></blockquote>' : '')+link+'</div></div></article>';
 }
+const readingNext=$('.readingNext');
+function readingHint(){
+  readingNext.hidden=!state||story.scrollHeight-story.scrollTop-story.clientHeight<8;
+}
+function readOn(){
+  story.scrollBy({top:Math.max(50,story.clientHeight-72),
+    behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+}
+story.addEventListener('scroll',readingHint,{passive:true});
+new ResizeObserver(readingHint).observe(story);
 function scrollLatest() {
   requestAnimationFrame(() => {
     const last = story.lastElementChild;
     if (!last) return;
-    const focus = last.querySelector('.voice:not(:has(.userName))') || last;
-    story.scrollTop += Math.max(last.getBoundingClientRect().top - 16, focus.getBoundingClientRect().bottom - story.clientHeight + 10) - story.getBoundingClientRect().top;
+    const top=story.getBoundingClientRect().top;
+    const voice=last.querySelector('.voice:not(:has(.userName))');
+    const first=last.getBoundingClientRect().top;
+    // Keep the first line of the reply readable even on a short phone screen.
+    const reveal=voice?Math.max(first,voice.getBoundingClientRect().top-Math.max(0,story.clientHeight-160)):first;
+    story.scrollTop+=reveal-top-14;
+    readingHint();
   });
 }
 function tacticalBar(combat){
@@ -174,8 +198,8 @@ function localBar(state){
   const warning=[w.pressure===2?'强敌出没':w.pressure===1?'对手更强':'',
     w.illumination==='黑暗'?(w.weather==='暴雨'&&w.outdoors&&w.magicTorch?'雨夜难辨 · 先用魔法火把':'视野受限 · 建议照明'):'',
     state.hero.hp*3<=state.hero.maxHp?'伤势很重':''].filter(Boolean);
-  return '<div class="localBar">'+button('expedition','行旅','camp','')+
-    '<button data-cmd="rules" class="dangerHint">'+html(warning.join('　')||'本地结算 · 不调用模型')+'</button>'+
+  return '<div class="localBar">'+button('expedition','行旅','camp','')+button('bag','背包','bag','pocket')+
+    '<button data-cmd="rules" class="dangerHint">'+html(warning.join('　')||'行旅与迎战免模型')+'</button>'+
     button('engage','迎战','swords','')+'</div>';
 }
 function render() {
@@ -186,6 +210,7 @@ function render() {
   const { hero, history, combat, scene, defeated, chapter, derived, world } = state || preview();
   paintHero(document.body,heroIndex(hero));
   setScore(state||previewScene());
+  setSky((state||previewScene()).world);
   $('.scene').style.backgroundImage = 'url("'+backdrop()+'")';
   try {
     paintScene(state||previewScene());
@@ -356,7 +381,7 @@ async function play(action, text='') {
   retry = null;
   pending = new AbortController();
   const revision = state?.revision ?? null;
-  let reopenBag = false;
+  let kitMessage='',kitError=false;
   const start = Date.now();
   let stage = localAction ? '正在更新团档' : action.type==='start' ? '主持人正在准备开场' : '主持人正在推演';
   const tick = () => message(stage+' · '+Math.floor((Date.now()-start)/1000)+' 秒','cancel','取消');
@@ -384,10 +409,18 @@ async function play(action, text='') {
     resize();
     message();
     if (action.type==='start') rolls = [];
-    reopenBag = inventoryAction;
+    if(inventoryAction){
+      const item=state.equipment?.items.find(i=>i.id===action.id);
+      kitMessage=item?({wear:'已穿戴',remove:'已卸下',attune:'已同调',release:'已解除同调'}[action.op]+'「'+item.name+'」 · '+item.status+
+        (item.worn&&!item.active?'。'+item.hint:'')):'已装备「'+state.world.gear+'」';
+    }
   } catch (err) {
     clearInterval(timer);
-    if (pages && (err.status===401 || err.status===403)) {
+    if(inventoryAction){
+      kitError=true;
+      kitMessage=err.message||'换装未能确认，请同步进度后重试。';
+      if(!err.status||err.status===409)await load().catch(()=>{});
+    }else if (pages && (err.status===401 || err.status===403)) {
       auth = {ready:false,message:err.message};
       message(err.message,'models','模型接入');
     } else if (err.name==='AbortError' || !err.status || err.status===409) {
@@ -408,7 +441,7 @@ async function play(action, text='') {
     $('#send').disabled = input.disabled = false;
     render();
     if (pages && !localAction && auth?.ready) checkLogin();
-    if (reopenBag) bag(bagTab);
+    if (inventoryAction && state) bag(bagTab,kitMessage,kitError);
     if (!modal.open && !$('#compose').hidden && innerWidth>850) input.focus({preventScroll:true});
   }
 }
@@ -467,6 +500,8 @@ function journal() {
   const w = state.world;
   show('冒险日志',
     details('当前目标',html(state.scene.objective))+eventLog()+
+    '<div class="buttonRow"><button data-tab="story" class="plain">任务物品与剧情物品 · '+state.storyItems.length+'</button></div>'+
+    (state.preface?'<details><summary>重读序文</summary>'+preface()+'</details>':'')+
     (w.stage ? details('委托 · '+html(w.stage),'<p>有效线索 '+w.leads+'　信任 '+w.trust+'</p>'+
       (w.resolved ? '' : '<p class="muted">智力或感知检定成功、战斗胜利可获得有效线索。魅力检定成功或交涉停战会提升信任。至少 3 条有效线索与 1 点信任时可尝试 <code>/提交证据</code>。</p>'+
         (w.leads>=3 && w.trust>=1 && !state.combat && !state.defeated && !pending ? button('proof','提交证据','scroll') : ''))) : '')+
@@ -477,7 +512,7 @@ function journal() {
     '<div class="buttonRow">'+button('rules','详细战斗日志','dice')+button('download','导出文字记录','download')+'</div>');
 }
 function download() {
-  const content = state.history.map(t=>[t.place,t.input && state.hero.name+'　'+t.input,t.events.length && resultSummary(t.events),t.narration,
+  const content = (state.preface?[state.preface.title,...state.preface.paragraphs,''].join('\n\n'):'')+state.history.map(t=>[t.place,t.input && state.hero.name+'　'+t.input,t.events.length && resultSummary(t.events),t.narration,
     t.speech && t.speaker+'　“'+t.speech+'”',t.clue].filter(Boolean).join('\n')).join('\n\n');
   const a = document.createElement('a');
   a.href=URL.createObjectURL(new Blob(['\ufeff'+content],{type:'text/plain;charset=utf-8'}));
@@ -538,7 +573,7 @@ function character() {
       (state?.background ? '<p class="bio">'+html(state.background)+'</p>' : '')+
       (state ? '<p class="muted">'+html(state.world.gear)+' · '+html(effects[state.world.gear])+'　'+
         h.gold+' 金币　'+h.potions+' 瓶药水</p>' : '<p class="muted">预览只计入已选项，随机属性与饰品在开团后确定。</p>'))+
-    '<div class="buttonRow">'+ (state ? button('bag','背包','bag')+button('rest','短休','camp')+button('rules','详细战斗日志','swords')
+    '<div class="buttonRow">'+ (state ? button('bag','全身装备与背包','bag')+button('rest','短休','camp')+button('rules','详细战斗日志','swords')
       : button('new','开启冒险','spark','gold')+link('studio','编辑角色','feather'))+'</div>');
 }
 function settings() {
@@ -680,17 +715,7 @@ function adjustmentList(w, d) {
 function adjustments(...keys) {
   return (state.derived.breakdown || []).reduce((n,entry)=>keys.includes(entry.key) ? n + entry.value : n, 0);
 }
-function comparisonPanel(item) {
-  const switchLabel=item.worn?'卸下':'穿戴';
-  return details('装备对比 · '+html(item.name),
-    (item.armor ? '<div>基础护甲 '+item.armor+' · '+(item.dexCap===0?'不计敏捷':item.dexCap===10?'完整敏捷调整':'敏捷上限 '+item.dexCap)+'</div>' : '')+
-    (item.minStr ? '<div>力量要求 '+item.minStr+'</div>' : '')+
-    (Object.keys(item.effects).length ? '<div>物品效果　'+compareChanges(item.effects)+'</div>' : '')+
-    '<div>'+switchLabel+'后净变化　'+(item.delta===null?'未满足力量要求':compareChanges(item.delta))+'</div>'+
-    '<p class="muted">已计入同部位替换与同名效果。穿戴不会自动同调。</p>'+
-    '<button class="plain" data-tab="'+bagTab+'">返回背包</button>');
-}
-function rules(index, item) {
+function rules(index) {
   if (!state) return help();
   const { hero:h, world:w, derived:d, rules:r, combat } = state;
   const tier = r.tiers[d.tier-1], enemy = combat?.enemy;
@@ -703,7 +728,6 @@ function rules(index, item) {
   const records = history.map(({turn,i})=>'<details '+(i===focus?'open':'')+'><summary>第 '+(i+1)+' 步 · '+
     html(turn.input || turn.place)+'</summary>'+turn.events.map(event=>'<p>'+html(event)+'</p>').join('')+'</details>');
   show('详细战斗日志',
-    (item ? comparisonPanel(item) : '')+
     details('掷骰记录',(records[0] || '<p class="muted">尚未发生检定。</p>')+
       (records.length>1 ? '<details><summary>其余 '+(records.length-1)+' 项记录</summary>'+records.slice(1).join('')+'</details>' : ''))+
     details('当前属性与调整值','<div class="statGrid">'+stats(h.stats,true)+'</div><p>先攻 '+sign(d.initiative)+'　护甲 '+d.ac+'</p>')+
@@ -725,7 +749,7 @@ function rules(index, item) {
       '<div><small>'+name+'</small>1d20 '+check(key,m.stunt)+'</div>').join('')+'</div>')+
     details('探索检定 · DC '+d.dc,'<div class="environment">'+Object.entries(statNames).map(([key,name])=>
       '<div><small>'+name+'</small>1d20 '+check(key,adjustments('check'))+'</div>').join('')+'</div>')+
-    '<div class="buttonRow">'+button('help','玩法说明','book')+button('bag','查看背包','bag')+'</div>');
+    '<div class="buttonRow">'+button('help','玩法说明','book')+button('bag','全身装备与背包','bag')+'</div>');
 }
 function stunt() {
   show('战技','<p>选择检定属性，再补充行动描述。发送时消耗本回合。</p>'+
@@ -747,20 +771,7 @@ function torchControls(w) {
     '<p class="muted">切换光源耗时 1 分钟，战斗中会占用一回合。熄灭普通火把会损失剩余燃烧时间。</p>');
 }
 let bagTab = 'gear', selectedSlot = '头部';
-const slotPaths = {
-  头部:'M3 15V6H5V4H8V2H12V4H15V6H17V15H15V18H12V12H8V18H5V15ZM5 9H15M10 4V9',
-  肩背:'M8 3H12V5H15V8H16V12H18V16H15V18H12V16H8V18H4V16H2V13H4V8H5V5H8ZM5 6H15M8 9V13H7M12 9V14H13',
-  躯干:'M3 3H7V5H13V3H17V7H15V15H13V17H7V15H5V7H3ZM6 5V9H9V11H11V9H14V5M9 14H11',
-  腕部:'M5 3H15V6H14V14H15V17H5V14H6V6H5ZM6 6H14M6 14H14M9 9H11V11H9Z',
-  双手:'M4 15V12H2V8H4V9H6V4H8V6H9V2H11V5H12V3H14V7H15V5H17V12H15V14H14V18H6V15ZM6 14H14M6 16H14',
-  腰部:'M2 6H18V14H2ZM7 5H13V15H7ZM9 8H11V12H9ZM3 10H5M15 10H17',
-  足部:'M4 3H13V6H12V12H15V13H17V17H3V14H4V7H3V3ZM4 7H12M4 10H12M3 15H17',
-  指环:'M8 6H6V8H4V14H6V16H8V18H12V16H14V14H16V8H14V6H12M6 7V4H8V2H12V4H14V7H12V9H8V7ZM8 4H12',
-};
-function slotIcon(slot) {
-  return '<svg viewBox="0 0 20 20" width="28" height="28" aria-hidden="true"><path d="'+
-    slotPaths[slot]+'" fill="currentColor" fill-opacity=".17" stroke="currentColor" stroke-width="1.2"/></svg>';
-}
+const equipmentScreen=()=>wardrobe(state,{html,sign,effectLabels,selectedSlot,bagTab});
 function inventorySummary(eq) {
   const used = Math.min(100,eq.weight/eq.capacity*100);
   return '<div class="loadout"><div class="loadMeter"><div class="between"><span>'+html(eq.burden)+'</span>'+
@@ -768,59 +779,6 @@ function inventorySummary(eq) {
     '<div style="width:'+used+'%"></div></div></div><span class="bond">同调 '+eq.attuned.length+' / '+eq.attuneLimit+
     Array.from({length:eq.attuneLimit},(_,i)=>'<i class="'+(i<eq.attuned.length?'filled':'')+'"></i>').join('')+
     '</span><span class="inline">'+icon('coin',17)+state.hero.gold+'</span></div>';
-}
-function compareChanges(values) {
-  const entries=Object.entries(values).filter(([,value])=>value);
-  return entries.length ? entries.map(([key,value])=>
-    '<span class="change '+(value<0?'loss':'')+'">'+html(effectLabels[key] || key)+' '+sign(value)+'</span>').join('') : '无变化';
-}
-function equipmentItem(item, eq) {
-  const locked = state.combat || state.defeated || pending;
-  const full = eq.attuned.length>=eq.attuneLimit;
-  const control = (op,label,blocked,primary=false) => '<button class="'+(primary?'gold':'plain')+
-    '" data-item="'+html(item.id)+'" data-op="'+op+'" '+(blocked || locked ? 'disabled' : '')+'>'+label+'</button>';
-  const replacement = !item.worn && eq.items.find(other=>other.slot===item.slot && other.worn);
-  const switchLabel = item.worn ? '卸下' : replacement ? '替换' : '穿戴';
-  const bondLabel = item.attuned ? '解除同调' : full ? '同调已满' : '同调';
-  const traits = Object.entries(item.effects).filter(([,v])=>v).map(([key,value])=>
-    (value>0 ? '增强' : '削弱')+effectLabels[key]);
-  if (item.armor) traits.unshift('替换基础护甲');
-  if (item.group) traits.push(html(item.group)+'组');
-  if (item.attuned) traits.push('已同调');
-  if (item.attune && !item.attuned) traits.push('需同调');
-  const status = item.worn ? (item.active?'穿戴中':'穿戴未生效') : '背包中';
-  const reason = item.reason && item.reason!=='尚未同调' ? '<div class="warning">'+html(item.reason)+'</div>' : '';
-  return '<article class="itemCard'+(item.worn?' worn':'')+'" data-rarity="'+html(item.rarity)+'">'+
-    '<div class="itemName"><div class="itemMark">'+slotIcon(item.slot)+'</div><div><h3>'+html(item.name)+'</h3>'+
-    '<small>'+item.slot+'　'+item.rarity+'　'+item.weight+' 磅</small></div><b>'+status+'</b></div>'+
-    '<div class="flavor">'+html(item.description)+'</div>'+
-    (traits.length ? '<div class="traits">'+traits.join(' · ')+'</div>' : '')+reason+
-    (replacement ? '<div class="muted">替换 '+html(replacement.name)+'</div>' : '')+
-    '<button class="plain" data-compare="'+html(item.id)+'">'+icon('book',15)+'详细战斗日志 · 装备对比</button>'+
-    '<div class="buttonRow">'+control(item.worn?'remove':'wear',switchLabel,item.delta===null,!item.worn)+
-    (item.attune?control(item.attuned?'release':'attune',bondLabel,!item.attuned && full):'')+'</div></article>';
-}
-function equipmentPage(eq) {
-  const slotSelector=eq.slots.map(slot=>{
-    const candidates = eq.items.filter(item=>item.slot===slot);
-    const active = candidates.find(item=>item.worn);
-    const selected = slot===selectedSlot;
-    const title = active?.name || (candidates.length ? '可穿戴 '+candidates.length+' 件' : '暂无物品');
-    return '<button class="slot" data-slot="'+slot+'" aria-pressed="'+selected+'" title="'+html(title)+'">'+
-      slotIcon(slot)+'<span>'+slot+'<small>'+html(title)+'</small></span>'+
-      (active?'<i class="'+(active.active?'active':'dormant')+'"></i>':'')+'</button>';
-  }).join('');
-  const forBond = bagTab==='attune';
-  const items=eq.items.filter(i=>forBond ? i.attune : i.slot===selectedSlot).sort((a,b)=>
-    forBond ? Number(b.attuned)-Number(a.attuned) : Number(b.worn)-Number(a.worn));
-  return (state.combat || state.defeated ? '<p class="warning">当前只能查看装备。战斗外且角色未倒地时可调整。</p>' : '')+
-    (forBond ? '<p class="muted">同调后仍需穿戴才会生效。卸下物品会保留同调，解除同调才能腾出名额。</p>' : '')+
-    '<div class="kitLayout'+(forBond?' bonds':'')+'">'+(forBond?'':'<div class="slots" aria-label="装备部位">'+slotSelector+'</div>')+
-    '<div class="itemList">'+(items.map(item=>equipmentItem(item,eq)).join('') ||
-      '<p class="muted">'+(forBond?'暂时没有可同调的物品。':'此部位尚无装备。')+'</p>')+'</div></div>'+
-    '<details class="gearHelp"><summary>穿戴与负重说明</summary><p>每个部位可穿戴一件，独立饰品另计。同名或同组效果只取最先穿戴的有效物品。换装和同调不消耗时间或模型额度。</p>'+
-    '<p>所有持有的部位装备都计入负重。超过 '+eq.threshold+' 磅时负重，超过 '+eq.heavyThreshold+' 磅时重负，超过 '+
-    eq.capacity+' 磅时超载，可能影响敏捷、先攻、撤离与战技。</p></details>';
 }
 function jewelry() {
   const { world } = state;
@@ -837,17 +795,18 @@ function supplies() {
     button('drink',state.hero.hp===state.hero.maxHp ? '生命值已满' : '喝下药水',null,'plain',!can))+
     details(icon('coin')+' 金币　'+state.hero.gold,button('journal','查看已知线索','book'));
 }
-function bag(tab='gear') {
+function bag(tab='gear',feedback='',error=false) {
   if (!state) return;
   const eq = state.equipment;
-  const tabs={gear:'装备',attune:'同调',jewelry:'饰品',light:'照明',supplies:'补给'};
+  const tabs={gear:'装备',attune:'同调',jewelry:'饰品',light:'照明',supplies:'补给',story:'物件'};
   if (!eq) { delete tabs.gear; delete tabs.attune; }
   bagTab = Object.hasOwn(tabs,tab) ? tab : 'jewelry';
   const switcher=Object.entries(tabs).map(([key,label])=>'<button data-tab="'+key+'" aria-pressed="'+
     (key===bagTab)+'">'+label+'</button>').join('');
   const page = bagTab==='light' ? torchControls(state.world) : bagTab==='supplies' ? supplies() :
-    bagTab==='jewelry' ? jewelry() : equipmentPage(eq);
-  show('随身背包','<div class="kitTabs">'+switcher+'</div>'+(eq?inventorySummary(eq):'')+page,'kit');
+    bagTab==='jewelry' ? jewelry() : bagTab==='story' ? storyPage(state,html) : equipmentScreen().page();
+  const notice=feedback?'<div class="kitNotice '+(error?'caution':'gain')+'" role="'+(error?'alert':'status')+'">'+html(feedback)+'</div>':'';
+  show('随身背包','<div class="kitTabs">'+switcher+'</div>'+notice+(eq?inventorySummary(eq):'')+page,'kit');
 }
 function rest() {
   if (!state) return;
@@ -987,7 +946,7 @@ async function newAdventure() {
 }
 const explore = text => play({type:'say',text},text);
 const commands = {
-  tactics,expedition, useTerrain:()=>play({type:'quick',kind:'terrain'},'借势'),
+  readOn,tactics,expedition, useTerrain:()=>play({type:'quick',kind:'terrain'},'借势'),
   localStart:()=>play({type:'start',local:true,version:project.version}),
   engage:()=>explore('/迎战'),
   home:()=>{modal.close(); scrollLatest(); if (state) input.focus();},
@@ -1034,12 +993,31 @@ document.addEventListener('click',event=>{
   if(el.dataset.world){modal.close();input.value='/'+el.dataset.world;resize();input.focus();return;}
   if (el.dataset.status) statusPanel(Number(el.dataset.status));
   if (el.dataset.log) rules(Number(el.dataset.log));
-  if (el.dataset.compare) rules(undefined,state.equipment.items.find(item=>item.id===el.dataset.compare));
+  if(el.dataset.compare){
+    const item=state.equipment.items.find(i=>i.id===el.dataset.compare);
+    if(item)show('装备对比 · '+item.name,equipmentScreen().compare(item),'wide');
+  }
+  if(el.dataset.present){
+    const item=state.storyItems.find(i=>i.id===el.dataset.present);
+    if(item&&!item.blocked)play({type:'present',id:item.id},'出示「'+item.name+'」，请知情人核对来历。');
+  }
   if (el.dataset.die) roll(Number(el.dataset.die));
   if (el.dataset.equip) play({type:'equip',item:state.world.owned[Number(el.dataset.equip)]});
   if (el.dataset.tab) bag(el.dataset.tab);
-  if (el.dataset.slot) { selectedSlot=el.dataset.slot; bag('gear'); }
-  if (el.dataset.op) play({type:'equipment',id:el.dataset.item,op:el.dataset.op});
+  if (el.dataset.slot) {
+    selectedSlot=el.dataset.slot;
+    bag('gear');
+    const list=$('#modalBody .itemList'),body=$('#modalBody');
+    if(list&&innerWidth<=760&&list.getBoundingClientRect().top+214>body.getBoundingClientRect().bottom){
+      body.scrollTop+=list.getBoundingClientRect().top-body.getBoundingClientRect().top-$('.kitTabs').offsetHeight-10;
+    }
+  }
+  if(el.dataset.op){
+    const item=state.equipment.items.find(i=>i.id===el.dataset.item);
+    const error=item?.blocked[el.dataset.op];
+    if(error)bag(bagTab,item.name+' · '+error,true);
+    else play({type:'equipment',id:el.dataset.item,op:el.dataset.op});
+  }
   if (el.dataset.stunt) {
     modal.close();
     const description = input.value.replace(/^\/战技\s*(?:力量|敏捷|体质|智力|感知|魅力)?\s*/,'');

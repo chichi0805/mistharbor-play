@@ -110,6 +110,39 @@ export function planExpedition(state,key,dc){
   return {input:option.title,decision:{...(check?{kind:'check',stat:'wis',dc}:{kind:'narrate'}),
     field:key,minutes:option.minutes,cost:option.cost,wait:key==='camp'}};
 }
+// One payoff for a changed circumstance. Never reconstruct the action from
+// untrusted prose or turn a rumour into an extra clue.
+function aftermath(state,start,action,result,phase) {
+  const w=state.world,p=state.prologue,changed=p&&phase!==p.phase;
+  const condition=action.field;
+  if(changed&&p.phase==='错失先机')return '等你再腾出手，原先约好的时辰已经过去。'+(p.secured?'手里还有凭据，得找个肯听你把话说完的人。':'还有一条路可走，回到最早有人报信的地方，查查他们漏掉了什么。');
+  if(changed&&p.phase==='抢得先机')return '现在，愿意听你说明原委的人和能摆在桌上的凭据都有了。趁消息还没传开，几处说法可以分头核对。';
+  if(changed&&p.phase==='挽回局势')return '约定的时辰已经错过，好在这回终于有了能让人重新坐下谈的凭据。';
+  if(!start.resolved&&start.stage!==w.stage&&w.stage==='可提交证据')return '你把相互印证的几条记录排在一起。把它们交给委托人之前，还有最后一次核对的机会。';
+  if(condition==='survey'&&result.outcome==='success'&&!w.resolved){
+    const older=state.expedition.archives.at(-2);
+    if(older)return '把这页和'+older.location+'的「'+older.site+'」并排放好，两处的证人就能各自指认自己看过的那一页。';
+    const task=state.storyItems?.find(i=>i.id==='commission');
+    if(task)return '新写的那页单独夹在「'+task.name+'」旁，免得日后把亲眼看见的和听来的混在一起。';
+  }
+  if(start.outdoors&&w.outdoors&&start.weather!==w.weather){
+    if(w.weather==='暴雨')return '雨点连成了一片。隔着这道雨帘，再近的人也得提高嗓门。';
+    if(start.weather==='暴雨')return '雨声渐渐退了下去，檐角的水还在一滴一滴地响。';
+    if(w.weather==='浓雾')return '雾先遮去了远处的路，只剩近前几步还看得分明。';
+    if(start.weather==='浓雾')return '雾的边缘一点点散开，原先只听得到声音的方向又有了轮廓。';
+  }
+  if(start.time!==w.time)return ({清晨:'天色发白，早起赶路的人已有了动静。',白天:'天已经大亮，街上的脚步声渐渐密了起来。',黄昏:'天色开始发暗，远处有人催着同伴收工。',入夜:'最后一抹暮色也隐去了。方才还有人说话的地方，只剩匆促的脚步。',深夜:'夜已经深了。周围静下来，连一声轻咳都能传得很远。'})[w.time];
+  if(['potion','ration','torch'].includes(condition)){
+    if(start.weather==='暴雨')return '行商把包裹又裹了一层油纸，朝雨声传来的方向抬抬下巴，说今天送货的脚钱也涨了。';
+    if(start.trust>=2)return '他认出了你，找回的零钱里悄悄多添了一枚。';
+  }
+  if(action.destination){
+    const known=state.expedition.archives.find(row=>row.location===w.location);
+    if(known)return '你认出了勘记上的地方。上次留下的那页还在，要核实细节，得另找见过这里的人。';
+    return '来时的路通往'+start.location+'。记住这个岔口，若要回去找人印证，就不用再绕路。';
+  }
+  return '';
+}
 export function resolveExpedition(state,action,result,start){
   const {world:w,hero:h}=state;
   const pack=state.expedition??=initial(),key=action.field;
@@ -149,14 +182,18 @@ export function resolveExpedition(state,action,result,start){
     text='你向当地的行商买下'+goods[key]+'，把剩下的零钱收回袋底。';
     result.events.push('交易 · '+goods[key]+' +1 · 金币 −'+action.cost);
   }
+  const bridge=aftermath(state,start,action,result,start.openingPhase);
+  if(bridge)text+='\n\n'+bridge;
   return {place:action.destination?w.location:state.scene.place,objective:state.scene.objective,memory:state.memory,clue,
     narration:text,speaker:'',speech:'',ledgerDelta:[],choices:!action.destination&&state.choices.length?state.choices:['观察四周','与附近的人交谈','迎战']};
 }
 
 export function localOpening(state){
-  const p=state.prologue;
-  return {place:state.world.location,objective:p.event+' · 查清眼前的异状',
-    narration:state.premise.hooks.detail+' '+p.stake+' 你可以在这里迎战'+state.environment.enemies[state.world.district]+'，或先在行旅中整备。',
-    memory:'本地序幕。'+p.event+'，'+p.stake,speaker:'',speech:'',clue:'',ledgerDelta:[],
+  const {world:w,prologue:p}=state;
+  const air=!w.outdoors?'门扇合拢，外头的动静低了下去。':w.weather==='暴雨'?'雨点敲得油纸噼啪作响，信角已经湿了一小块。':w.weather==='浓雾'?'雾里响起两声招呼，人影却迟迟没从白茫茫的一片中走出来。':
+    ({海港:'一阵潮气从街口涌过来，带着盐和松焦油的味道。',沙漠边城:'一阵热风吹过，信纸折缝里又滚出几粒细沙。',密林:'枝叶在头顶相互摩擦，近处有小东西踩断了枯枝。',山地:'山风把信角掀起，碎石顺着坡道滚出去好远。'})[w.climate];
+  return {place:w.location,objective:p.event+' · 查清眼前的异状',
+    narration:w.time+'，'+w.location+'。'+air+'有人停在几步之外，手里那截拆下的封绳，颜色和你手里的正好相同。对方看了看你，又望向'+siteFor(w)[0]+'的方向。',
+    memory:'本地序幕。'+p.event+'，'+p.stake+' 一名攥着同色封绳的陌生人想知道回信往哪儿送。',speaker:'陌生人',speech:'那边的人还等着。我要是带回一句话，该让他们先留住什么？',clue:'',ledgerDelta:[],
     choices:['迎战','调查现场','与附近的人交谈']};
 }

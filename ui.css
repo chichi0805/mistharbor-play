@@ -585,3 +585,109 @@ dialog.kit{width:min(806px,95vw)}
 .fieldShort .plain{font-size:12px;padding:7px 9px;min-height:34px}
 .offerGrid+.topic{margin-top:18px}
 
+/* Opening pages, keepsakes and the full-length equipment sheet */
+.proseIntro{margin:10px 0 16px;padding-bottom:18px;border-bottom:1px solid #d7b67c42}
+.proseIntro h4{font:600 22px/1.7 var(--serif);letter-spacing:.09em;color:var(--lightgold);margin:0}
+.proseIntro p+p{margin-top:.85em}
+.receiptLink{display:inline-flex;align-items:center;gap:7px;text-align:left;font-size:14px;line-height:1.65;margin-top:14px;color:var(--lightgold);border-bottom:1px dashed #bd9f6c61;padding-bottom:4px}
+dialog.kit{width:min(1060px,96vw)}
+.kitTabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+.kitNotice{padding:9px 12px;margin:8px 0;background:#0f1a20;border-left:2px solid currentColor;font-size:14px}
+.caution,.itemCard [data-explain=true]{color:#eeb584}
+.itemCard [data-explain=true],.compareKit [data-explain=true]{cursor:help;border-style:dashed;background:transparent;color:#e4b598;border-color:#966f5c}
+.kitLayout{grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);gap:18px}
+.wearPanel{min-width:0;background:linear-gradient(150deg,#17272c,#11191e);border:1px solid #425053;border-radius:12px;overflow:hidden}
+.wearBody{display:grid;grid-template-columns:1fr 39% 1fr;align-items:stretch;padding:12px;background:radial-gradient(ellipse at 50% 42%,#3b534f 0,transparent 70%)}
+.wearRail{display:grid;grid-template-rows:repeat(4,1fr);min-width:0;gap:7px}
+.wearRail .slot{gap:7px;padding:6px;flex-direction:row}
+.wearRail .slot small{display:block;max-width:100%;font-size:12px}
+.wearRail .slot svg{flex:none}
+.wearCaption{border-top:1px solid #3e4e50;border-bottom:1px solid #3e4e50;padding:7px 15px;display:flex;flex-wrap:wrap;justify-content:space-between;background:#132025}
+.wearCaption strong{font-family:var(--serif);letter-spacing:.1em}
+.wearCaption button{font-size:14px;display:flex;align-items:center;gap:6px;color:var(--lightgold)}
+.dollFrame{display:grid;place-items:center;position:relative;isolation:isolate}
+.dollFrame:before,.dollFrame:after{content:"";position:absolute;z-index:-1;top:12%;width:88%;aspect-ratio:1;border-radius:50%;border:1px solid #e4c5943b}
+.dollFrame:after{width:79%;top:15%;border-style:dashed}
+.dollFrame .paperdoll{width:100%;height:auto;display:block;max-width:192px;image-rendering:pixelated}
+.outfit{padding:12px 15px;font-size:14px}
+.outfit summary{cursor:pointer;color:#e8cb98}
+.outfit small{color:#9db5ba}
+.outfit .signals{margin:4px 0;word-spacing:.45em}
+.outfit button{display:block}
+.gain{color:#99d6ba}
+.loss{color:#f0ab99}
+.effectTable{font-size:14px;line-height:2;width:100%;border-collapse:collapse;margin:6px 0;font-variant-numeric:tabular-nums;text-align:right}
+.effectTable th{font-weight:400;color:#b3c1c4}
+.effectTable tr>*{border-bottom:1px solid #3e4a51}
+.effectTable tr>:first-child{text-align:left}
+.effectTable td:last-child{font-weight:600}
+.compareKit{font-size:15px}
+.versus,.plans,.folioGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.versus>div,.projection{background:#121e24;border:1px solid #445356;border-radius:9px;padding:12px 14px}
+.versus>div+div{border-color:#9f855a;background:linear-gradient(150deg,#352e22,#1d2526)}
+.versus small,.versus strong{display:block}
+.versus strong,.projection>b{font:600 18px/1.6 var(--serif);color:var(--lightgold)}
+.plans{grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr))}
+.folioEntry+.folioEntry{margin-top:10px}
+.folioEntry small{color:#9eb9bd}
+.folioEntry p{white-space:pre-line}
+#modalBody .folioEntry h3{color:#f0d5a7;margin-top:4px}
+.folioGrid section+section .folioEntry h3{--rare:#b3ded4}
+@media(max-width:910px){
+  .kitLayout{grid-template-columns:minmax(0,1fr) minmax(0,.96fr);gap:10px}
+  .wearRail .slot svg{width:20px;height:20px}
+  .wearBody{padding:8px}
+  .itemCard .buttonRow button{padding:6px 10px}
+}
+@media(max-width:760px){
+  .kitLayout,.folioGrid,.bonds .itemList{grid-template-columns:minmax(0,1fr)}
+  .kit #modalBody{padding:0 10px 14px}
+  .wearBody{grid-template-columns:minmax(0,1fr) min(40%,160px) minmax(0,1fr)}
+  .wearRail{gap:4px}
+  .wearRail .slot{font-size:12px;padding:4px;gap:4px}
+  .wearRail .slot small{font-size:11px}
+  .wearCaption,.outfit{padding:5px 10px;font-size:13px}
+  .kitTabs button{font-size:13px;padding:9px 1px}
+  .loadout{padding:7px 0}
+  .compareKit{font-size:14px;padding:5px}
+  .versus>div,.projection{padding:8px 10px}
+  .versus strong,.proseIntro h4{font-size:17px}
+}
+@media(max-width:420px){
+  .wearRail .slot svg{display:none}
+  .wearRail .slot{justify-content:center;text-align:center}
+  .wearRail .slot i{right:3px;top:5px}
+}
+#console{position:relative}
+.readingNext{position:absolute;z-index:1;bottom:calc(100% - 6px);right:var(--inset);padding:5px 13px;border-radius:18px;border:1px solid #b59b69;
+  font:14px/1.6 var(--ui);color:#f1d49e;background:#16232bf5;box-shadow:0 4px 12px #090d1280}
+.readingNext:hover{color:#fff2d5;border-color:#ebcf97}
+#console:has(#choices[hidden]) .readingNext{display:none}
+@media(max-width:760px){.readingNext{font-size:12px;padding:4px 9px}}
+.versus>div{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.versus .paperdoll{width:88px;height:auto;flex:none}
+.versus small{color:#b4c2c6;font-size:13px;line-height:1.55}
+.compareKit .buttonRow,.folioGrid+.buttonRow{margin-top:14px}
+#modalBody .folioGrid section+section .folioEntry h3{color:#b3ded4}
+@media(max-width:600px){
+  .versus>div{flex-direction:column-reverse;justify-content:flex-end;align-items:flex-start}
+  .versus>div>svg{align-self:center}
+  .versus .paperdoll{width:72px}
+}
+@media(min-width:851px){.localBar button.pocket{display:none}}
+/* Move condition indicators clear of the actors on shorter stages. */
+@media(min-width:691px) and (max-width:1290px){
+  .scene .conditions{left:18px;right:auto;top:16px;bottom:auto;gap:5px}
+  .scene .conditions .badge{width:29px;height:29px}
+  .fighting .scene .conditions{top:9px;left:auto;right:70px}
+}
+@media(min-width:691px) and (max-width:850px){
+  .scene .conditions{left:161px;top:21px}
+}
+@media(max-width:690px){
+  .scene .conditions .logIcon{position:absolute;left:calc(100vw - 205px);top:0}
+}
+@media(max-width:410px){
+  .scene .conditions .logIcon{left:calc(100vw - 190px)}
+}
+

@@ -64,7 +64,7 @@ export function createEngine({ model, storage = browserStorage(), locks = global
     if (storage && warning) throw failure(409, warning);
     const { current, previous } = game;
     const original = serialized;
-    if (!['start','undo','say','choice','quick','field','equip','equipment'].includes(data?.type)) {
+    if (!['start','undo','say','choice','quick','field','present','equip','equipment'].includes(data?.type)) {
       throw failure(400, '未知操作。');
     }
     if(data.type==='start'&&data.local===true&&current)throw failure(400,'快捷开局仅限空白冒险桌。');

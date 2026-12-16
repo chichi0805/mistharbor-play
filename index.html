@@ -10,6 +10,7 @@
   <link rel="icon" href="./art/mark.svg">
   <link rel="stylesheet" href="./ui.css">
   <link rel="stylesheet" href="./guide.css">
+  <link rel="stylesheet" href="./sky.css">
   <script type="module" src="./app.js"></script>
   <link rel="stylesheet" href="./bridge.css">
 </head>
@@ -79,6 +80,7 @@
       <div class="combat" id="combat" hidden></div>
       <div id="story" tabindex="0" role="log" aria-label="团内记录" aria-live="polite" aria-relevant="additions"></div>
       <div id="console">
+        <button class="readingNext" data-cmd="readOn" aria-controls="story" hidden>继续阅读 ↓</button>
         <div id="notice" role="status" hidden></div>
         <div class="actionTitle"><i data-icon="feather"></i>可选行动</div>
         <div id="choices"></div>
