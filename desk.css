@@ -89,16 +89,25 @@ aside .objective strong{line-height:1.46;font-size:14px;margin-top:5px;overflow-
 .scene .titleBlock{left:var(--inset);right:var(--inset);bottom:16px}
 .table .scene .titleBlock h2{font-size:clamp(26px,2.05vw,36px);margin:0 0 4px;line-height:1.23;letter-spacing:.075em}
 .scene .location{font-size:13px;letter-spacing:.025em}
-.scene .expand,#readMode{top:12px;right:14px;bottom:auto;width:33px;height:32px;border-radius:7px;border:1px solid #ffffff52;background:#101b24ba;backdrop-filter:blur(6px)}
-#readMode{position:absolute;right:54px;width:auto;min-width:60px;gap:6px;padding:0 9px;color:#f1e2c4;font-size:13px}
-#readMode svg{width:16px}
-#readMode:hover,.scene .expand:hover{background:var(--ink);color:var(--lightgold)}
+.sceneTools{display:flex;align-items:center;gap:7px;position:absolute;top:12px;right:14px;z-index:1}
+.sceneTools button{min-width:34px;height:33px;gap:6px;border-radius:7px;border:1px solid #ffffff52;background:#101b24cb;backdrop-filter:blur(6px);font-size:13px;color:#f1e2c4}
+.sceneTools button:has(span){padding:0 9px}
+.sceneTools svg{width:17px;height:17px}
+.sceneTools button:hover,.sceneTools button:focus-visible{background:#182533;color:var(--lightgold)}
+#gameScreen[aria-pressed=true]{border-color:#cca95c99;color:var(--gold)}
+#screenHint{position:fixed;left:50%;top:clamp(110px,20vh,182px);transform:translateX(-50%);max-width:92vw;width:max-content;padding:8px 14px;z-index:9;background:#101b24f5;border:1px solid #ceb57990;border-radius:7px;color:#fff6e5;pointer-events:none}
+body.windowFill{--top:0px}
+.windowFill #masthead,.windowFill #unfoldNav{display:none}
+body.windowFill main{max-width:none;padding:0;height:100dvh}
+.windowFill .table{border-radius:0}
 .reader .table .scene{height:49px;min-height:0;background-image:none!important;background:var(--sky-deep,var(--ink));border-bottom:1px solid var(--line)}
 .reader .scene canvas,.reader .scene:before{visibility:hidden}
-.reader .scene .titleBlock{display:flex;align-items:center;gap:16px;inset:0 140px 0 var(--inset);text-shadow:none}
+.reader .scene .titleBlock{display:flex;align-items:center;gap:16px;position:static;min-width:0;flex:1;text-shadow:none}
 .reader .table .scene h2{font-size:21px;margin:0;white-space:nowrap;flex:none}
 .reader .scene .location{min-width:0;white-space:nowrap;overflow:hidden}
-.reader .scene .expand,.reader #readMode{top:8px}
+.reader .table .scene{display:flex;align-items:center;padding:0 14px 0 var(--inset);gap:9px}
+.reader .sceneTools{position:static;order:1;flex:none}
+.reader .scene .titleBlock h2{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 .reader #readMode{border-color:#cca95c90;color:var(--gold)}
 .reader .scene #place,.reader .scene #terrain{display:none}
 .reader .scene #place+span{border:0;margin:0;padding:0}
@@ -223,11 +232,12 @@ mark.term-clue{color:#f0cea2;background:linear-gradient(transparent 69%,#d594433
   .controls #quickMix{display:none}
   main>aside{gap:8px;padding-inline:10px}
   body.noNav main{padding-top:22px}
-  .scene .expand,#readMode,.fighting .scene .expand{top:9px}
-  .scene .expand,.fighting .scene .expand{right:10px}
-  .scene #readMode{right:49px}
+  .sceneTools{top:9px;right:10px;gap:5px}
+  .sceneTools #gameScreen{width:35px;padding:0}
+  #gameScreen span{display:none}
+  .reader .table .scene{padding-right:10px}
   .scene .titleBlock .location{letter-spacing:0}
-  .reader .scene .titleBlock{gap:8px;right:119px}
+  .reader .scene .titleBlock{gap:8px}
   .reader .scene .titleBlock h2{font-size:18px}
   .reader .location>span:not(:has(#timeIcon)){display:none}
   .reader .location svg{display:none}
@@ -267,10 +277,9 @@ mark.term-clue{color:#f0cea2;background:linear-gradient(transparent 69%,#d594433
 @media(max-width:390px){
   .sheet .conditions .badge:nth-child(n+4):not(.logIcon){display:none}
   aside .miniAtlas{width:74px}
-  .reader .scene .titleBlock h2{font-size:16px}
+  .reader .scene .titleBlock h2{font-size:16px;flex:none;max-width:54%}
   .reader .scene #readMode{width:34px;min-width:0;padding:0}
   .reader #readMode i{display:none}
-  .reader .scene .titleBlock{right:91px}
   #console .suggestion svg{display:none}
 }
 @media(max-width:350px){
@@ -280,4 +289,21 @@ mark.term-clue{color:#f0cea2;background:linear-gradient(transparent 69%,#d594433
   .sheet .conditions .badge{width:26px;height:26px}
   .textControls{gap:4px}
   .textControls button{padding-inline:7px}
+}
+/* A narrow landscape viewport must still leave room for the latest reply. */
+body.windowFill.noNav main{padding-top:0}
+@media(max-height:540px) and (orientation:landscape){
+  main{min-height:0}
+  .table .scene,.table.fighting .scene,.table:has(.welcome) .scene{height:54px;min-height:0}
+  .table .scene .titleBlock{bottom:12px}
+  .table .scene .titleBlock h2{font-size:19px;margin:0}
+  .table .scene .location{display:none}
+  .table .sceneTools{top:9px}
+  .reader .table .scene .titleBlock{bottom:0}
+  .table .scene .compactHero{display:none}
+  .table.fighting .combat{padding:3px 10px}
+  #console{padding-block:4px}
+  #story{padding-block:6px}
+  .table:has(.welcome) #console{padding-block:4px}
+  main>aside{overflow-y:auto}
 }

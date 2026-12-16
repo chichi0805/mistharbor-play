@@ -9,6 +9,8 @@ const paths = {
   save:'<path d="M7 18.5H6A5 5 0 0 1 5 8.6a7 7 0 0 1 13.6.9A4.6 4.6 0 0 1 18 18.6h-1M8.8 15.4l2.5 2.5 4.7-5"/>',
   moon:'<path d="M20.7 14.4A9 9 0 0 1 9.6 3.3a9 9 0 1 0 11.1 11.1Z"/><path d="M17 2v6m-3-3h6m1 3v3m-1.5-1.5h3"/>',
   fog:'<path d="M2 8h11a3 3 0 1 0-3-3M6 12h13a2.6 2.6 0 1 0-2.6-2.6M2 16h12a3 3 0 1 1-3 3m7-3h4"/>',
+  contract:'<path d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/>',
+  landscape:'<rect x="2.5" y="4" width="19" height="16" rx="2"/><circle cx="8" cy="9" r="1.8"/><path d="m3 17 5-4 3 2 5-6 5 7"/>',
   expand:'<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
   pin:'<path d="M19.5 10c0 4.5-7.5 12-7.5 12S4.5 14.5 4.5 10a7.5 7.5 0 0 1 15 0Z"/><circle cx="12" cy="10" r="2.5"/>',
   heart:'<path fill="currentColor" d="M12 21S2 15 2 8.7C2 3.5 8 1.5 12 6.4 16 1.5 22 3.5 22 8.7 22 15 12 21 12 21Z"/>',

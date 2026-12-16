@@ -1,3 +1,4 @@
+import {icon} from './icons.js';
 import {mapPoint} from './atlas.js';
 import {paintAtlas} from './atlas-art.js';
 
@@ -15,6 +16,7 @@ export function setupDesk(){
   const reading=find('#readMode'),story=find('#story'),body=document.body;
   let raw;
   try{raw=localStorage.getItem(key);}catch{/* Session-only preferences. */}
+  setupFullscreen();
   const prefs=displayOptions(raw);
   // Preserve a paragraph on rotation, including when the sidebar changes sides.
   // A new reply replaces the nodes and owns its own initial scroll position.
@@ -106,4 +108,63 @@ export function overview(world,playing){
   };
   if(!signature&&window.requestIdleCallback)window.requestIdleCallback(paint,{timeout:500});
   else requestAnimationFrame(paint);
+}
+
+// The game owns the document element. A panorama can independently put
+// its own viewer on top of it. The browser is authoritative on exit.
+function setupFullscreen(){
+  const root=document.documentElement,body=document.body;
+  const control=document.getElementById('gameScreen'),hint=document.getElementById('screenHint');
+  const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
+  let pending=false,timer;
+  function inform(text){
+    clearTimeout(timer);
+    hint.textContent=text;
+    hint.hidden=!text;
+    if(text)timer=setTimeout(()=>{hint.hidden=true;},4200);
+  }
+  function sync(){
+    if(current()===root)body.classList.remove('windowFill');
+    const fill=body.classList.contains('windowFill'),full=current()===root||fill;
+    const title=fill?'退出铺满窗口':full?'退出全屏':'全屏';
+    control.title=title;
+    control.setAttribute('aria-label',title);
+    control.setAttribute('aria-pressed',String(full));
+    control.querySelector('span').textContent=title;
+    control.querySelector('i').innerHTML=icon(full?'contract':'expand',18);
+  }
+  control.addEventListener('click',async()=>{
+    if(pending)return;
+    pending=true;
+    inform('');
+    const wasFull=!!current();
+    try{
+      if(body.classList.contains('windowFill'))body.classList.remove('windowFill');
+      else if(wasFull)await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+      else{
+        const request=root.requestFullscreen||root.webkitRequestFullscreen;
+        const allowed=document.fullscreenEnabled??document.webkitFullscreenEnabled;
+        if(!request||allowed===false)throw new Error('Fullscreen unavailable');
+        await request.call(root);
+      }
+    }catch{
+      if(wasFull)inform('未能退出全屏，请按 Esc 或使用浏览器的退出操作。');
+      else if(!current()){
+        body.classList.add('windowFill');
+        inform('浏览器未允许全屏，已铺满窗口。再点右上角可退出。');
+      }
+    }finally{
+      pending=false;
+      sync();
+    }
+  });
+  for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,sync);
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||
+       !body.classList.contains('windowFill')||document.querySelector('dialog[open]'))return;
+    body.classList.remove('windowFill');
+    inform('');
+    sync();
+  });
+  sync();
 }

@@ -77,8 +77,11 @@
     </aside>
     <section class="table panel" aria-label="冒险桌">
       <div class="scene">
-        <button id="readMode" aria-controls="story" aria-pressed="false" title="收起场景，展开对话"><i data-icon="book"></i><span>阅读</span></button>
-        <button class="expand" data-cmd="panorama" title="查看全景" aria-label="查看全景"><i data-icon="expand"></i></button>
+        <div class="sceneTools">
+          <button id="readMode" aria-controls="story" aria-pressed="false" title="收起场景，展开对话"><i data-icon="book"></i><span>阅读</span></button>
+          <button type="button" data-cmd="panorama" title="查看场景全景" aria-label="查看场景全景"><i data-icon="landscape"></i></button>
+          <button type="button" id="gameScreen" aria-label="全屏" title="全屏" aria-pressed="false"><i data-icon="expand"></i><span>全屏</span></button>
+        </div>
         <div class="titleBlock">
           <h2 data-value="district"></h2>
           <div class="location">
@@ -104,6 +107,7 @@
       </div>
     </section>
   </main>
+  <div id="screenHint" role="status" hidden></div>
   <dialog id="modal" aria-labelledby="modalTitle">
     <div class="modalHeader"><h2 id="modalTitle"></h2><button data-cmd="close" title="关闭" aria-label="关闭"><i data-icon="close"></i></button></div>
     <div id="modalBody"></div>

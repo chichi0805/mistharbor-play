@@ -115,10 +115,8 @@ button.badge:hover{color:white;border-color:white}
 .location>span+span{margin-left:15px;padding-left:15px;border-left:1px solid #b5c8c95e;line-height:1}
 #place[hidden]+span{border:0;padding:0;margin:0}
 .location svg{width:17px;color:#ddd0b9}
-.expand,.compactHero{position:absolute;right:20px;top:18px;background:#0c161db8;border:1px solid #ffffff42;width:36px;height:36px;border-radius:8px;backdrop-filter:blur(8px)}
+.compactHero{position:absolute;right:20px;top:18px;background:#0c161db8;border:1px solid #ffffff42;width:36px;height:36px;border-radius:8px;backdrop-filter:blur(8px)}
 .compactHero{display:none}
-.expand svg{width:18px}
-.expand:hover{background:#101a21}
 #story{flex:1;min-height:0;overflow:auto;padding:clamp(21px,3.5vh,40px) var(--inset) 8px;scrollbar-color:#3b494f transparent;scrollbar-width:thin;overscroll-behavior:contain}
 .entry{overflow-wrap:anywhere;white-space:pre-line}
 .entry+.entry{margin-top:25px;border-top:1px solid var(--line);padding-top:22px}
@@ -419,8 +417,7 @@ dialog.kit{width:min(806px,95vw)}
   .location{font-size:12px}
   .location>span+span{margin-left:10px;padding-left:10px}
   .location svg{width:15px}
-  .expand,.compactHero{top:12px}
-  .expand{right:15px}
+  .compactHero{top:12px}
   .fighting .scene{min-height:106px;height:17%}
   .fighting .titleBlock h2{font-size:23px}
   .combat{gap:10px;font-size:13px;padding-block:10px}
@@ -494,9 +491,7 @@ dialog.kit{width:min(806px,95vw)}
 }
 @media(max-width:690px){
   .scene{background-position:80% 20%}
-  .expand{top:auto;bottom:14px}
   .location{max-width:calc(100vw - 100px);flex-wrap:wrap;row-gap:6px}
-  .fighting .expand{top:12px;bottom:auto}
   .entry+.entry .voice blockquote b{display:inline;margin-right:9px}
 }
 .heroIcon,.heroPortraitChip,.face.player{display:inline-block;flex:none;background-image:url('./art/heroes.png');background-size:312% 312%;background-position:var(--hx,1%) var(--hy,1%);image-rendering:pixelated}

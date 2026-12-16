@@ -566,7 +566,7 @@ function panorama() {
   show(desert() ? '沙漠边城' : state?.scene.district || '雾港全景',
     '<div id="fullView"><div id="pixelPanorama"></div><img hidden class="full" src="'+backdrop()+'" alt="场景原画">'+
     '<div class="buttonRow panoramaTools">'+button('art','查看原画','map')+
-    (document.fullscreenEnabled ? button('fullscreen','全屏','expand') : '')+'</div></div>','wide view');
+    (document.fullscreenEnabled ? button('fullscreen','全屏看景','expand') : '')+'</div></div>','wide view');
   const node = $('#pixelPanorama');
   node.style.backgroundImage = 'url("'+backdrop()+'")';
   try {
@@ -584,13 +584,16 @@ function switchArt() {
 }
 async function fullscreen() {
   try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await $('#fullView').requestFullscreen();
-  } catch { $('[data-cmd="fullscreen"]').hidden = true; }
+    const view=$('#fullView');
+    if (!view) return;
+    if (document.fullscreenElement===view) await document.exitFullscreen();
+    else await view.requestFullscreen();
+  } catch { $('[data-cmd="fullscreen"]')?.setAttribute('hidden',''); }
 }
 document.addEventListener('fullscreenchange',()=>{
   const control = $('[data-cmd="fullscreen"]');
-  if (control) control.innerHTML=icon('expand',18)+(document.fullscreenElement ? '退出全屏' : '全屏');
+  const active=document.fullscreenElement===$('#fullView');
+  if (control) control.innerHTML=icon(active?'contract':'expand',18)+(active?'退出全屏':'全屏看景');
 });
 function character() {
   if (!state && !project) return refresh();
