@@ -15,13 +15,12 @@ body[data-text-size=small]{--story-size:clamp(15px,1.15vw,18px);--story-leading:
 body[data-text-size=large]{--story-size:clamp(20px,1.58vw,25px);--story-leading:1.72}
 body{font-variant-numeric:tabular-nums}
 .brand h1{font-size:26px;letter-spacing:.11em}
-.controls #foldNav{width:30px;height:36px}
-#foldNav i,#unfoldNav i{color:#e6c582}
-#unfoldNav{position:fixed;z-index:4;top:0;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid #bda16f80;border-top:0;border-radius:0 0 10px 10px;width:54px;height:23px;box-shadow:0 4px 10px #06141d55}
+#foldNav{color:var(--lightgold)}
+#unfoldNav{position:fixed;z-index:4;top:0;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--metal);border-radius:0 0 10px 10px;padding:6px 10px}
+#unfoldNav:not(:focus-visible){width:1px;height:1px;clip-path:inset(50%);overflow:hidden;padding:0;pointer-events:none}
 #unfoldNav i{transform:rotate(180deg)}
-#unfoldNav:hover{background:#21343d}
+.scene{touch-action:manipulation;user-select:none}
 body.noNav{--top:0px}
-body.noNav main{padding-top:max(18px,var(--space))}
 main{min-height:565px}
 .textControls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 18px}
 .textControls span{margin-right:auto;color:var(--lightgold)}
@@ -69,7 +68,7 @@ aside .objective strong{line-height:1.46;font-size:14px;margin-top:5px;overflow-
 .miniView{display:block;position:relative;width:116%;margin-inline:-8%}
 #overview{display:block;width:100%;height:auto;image-rendering:pixelated;mask-image:linear-gradient(transparent,#000 9%,#000 80%,transparent)}
 .miniAtlas:hover #overview{filter:brightness(1.13)}
-.miniAtlas.plainMap .miniView{background:url('./art/chart.svg') center/cover}
+.miniAtlas.plainMap .miniView{background:radial-gradient(ellipse,#607883,#182536)}
 .miniAtlas:focus-visible{outline-offset:-3px}
 .locator{position:absolute;transform:translate(-50%,-50%);width:11px;aspect-ratio:1;background:#fff9bf;border:2px solid #41341c;border-radius:50%;box-shadow:0 0 0 2px #ffda7c,0 0 11px 3px #f7be47aa}
 .locator:after{content:"";position:absolute;border:1px solid #ffdf87;border-radius:50%;inset:-5px;animation:signal 2.5s ease-out infinite}
@@ -97,10 +96,10 @@ aside .objective strong{line-height:1.46;font-size:14px;margin-top:5px;overflow-
 #gameScreen[aria-pressed=true]{border-color:#cca95c99;color:var(--gold)}
 #screenHint{position:fixed;left:50%;top:clamp(110px,20vh,182px);transform:translateX(-50%);max-width:92vw;width:max-content;padding:8px 14px;z-index:9;background:#101b24f5;border:1px solid #ceb57990;border-radius:7px;color:#fff6e5;pointer-events:none}
 body.windowFill{--top:0px}
-.windowFill #masthead,.windowFill #unfoldNav{display:none}
+.windowFill #masthead{display:none}
 body.windowFill main{max-width:none;padding:0;height:100dvh}
 .windowFill .table{border-radius:0}
-.reader .table .scene{height:49px;min-height:0;background-image:none!important;background:var(--sky-deep,var(--ink));border-bottom:1px solid var(--line)}
+.reader .table .scene{height:49px;min-height:0;background-image:none!important;background:#10182050;border-bottom:1px solid var(--line)}
 .reader .scene canvas,.reader .scene:before{visibility:hidden}
 .reader .scene .titleBlock{display:flex;align-items:center;gap:16px;position:static;min-width:0;flex:1;text-shadow:none}
 .reader .table .scene h2{font-size:21px;margin:0;white-space:nowrap;flex:none}
@@ -128,10 +127,19 @@ body.windowFill main{max-width:none;padding:0;height:100dvh}
   letter-spacing:.015em;color:#edece4;line-break:strict;margin-top:5px;
 }
 #story .entry .voice>p:has(+blockquote){margin-bottom:6px}
-#story .voice .speech{margin-top:10px;padding:6px 10px 6px 13px;gap:11px;color:#eee2cb;
-  background:linear-gradient(90deg,#f6bf5d09,transparent)}
-#story .speech b{font:600 14px var(--ui);margin:0 8px 0 0;letter-spacing:.045em;display:inline}
-#story .speech .speakerImage{width:42px}
+#story .voice .speech,.dialogueEcho{
+  display:flex;align-items:center;gap:17px;color:#fff2d8;
+  margin:12px 0 5px;padding:9px 14px 9px 12px;
+  background:linear-gradient(108deg,#0a131e85,#101d2838 77%,transparent);
+  border:0;border-left:2px solid var(--metal);border-radius:3px 10px 10px 3px;
+}
+.speech>div,.dialogueEcho>div{min-width:0;overflow-wrap:anywhere}
+#story .speech b,.dialogueEcho b{font:600 15px/1.45 var(--ui);margin:0 0 4px;letter-spacing:.045em;color:var(--metal);display:block}
+#story .speech .speakerImage,.dialogueEcho .speakerImage{
+  width:clamp(82px,6.55vw,108px);border:1px solid var(--metal);border-radius:9px;
+  box-shadow:0 0 0 3px #101a25c9,0 0 0 4px var(--edge-light),0 3px 11px #06131d9e;
+}
+.dialogueEcho{font:500 18px/1.65 var(--serif)}
 #story .voice .guide{font:14px/1.6 var(--ui);color:#acbfc3;margin-top:14px}
 #story .entry .userName{line-height:1.35;min-height:20px}
 #story .userName+p{font:15px/1.6 var(--ui);color:#c1ddd4;margin-top:2px}
@@ -231,9 +239,10 @@ mark.term-clue{color:#f0cea2;background:linear-gradient(transparent 69%,#d594433
   .headerInner .controls{margin-right:6px}
   .controls #quickMix{display:none}
   main>aside{gap:8px;padding-inline:10px}
-  body.noNav main{padding-top:22px}
   .sceneTools{top:9px;right:10px;gap:5px}
   .sceneTools #gameScreen{width:35px;padding:0}
+  .reader .sceneTools #readMode{padding:0;min-width:35px}
+  .reader #readMode i{display:none}
   #gameScreen span{display:none}
   .reader .table .scene{padding-right:10px}
   .scene .titleBlock .location{letter-spacing:0}
@@ -250,8 +259,10 @@ mark.term-clue{color:#f0cea2;background:linear-gradient(transparent 69%,#d594433
   #story .voice h3 .events svg{display:none}
   #story .voice h3 .status{font-size:11px}
   #story .voice .userName{min-height:26px}
-  #story .voice .speech{padding:5px 6px 6px 9px;gap:7px}
-  #story .speech .speakerImage{width:34px}
+  #story .voice .speech,.dialogueEcho{padding:9px 4px 10px 10px;gap:12px;align-items:flex-start}
+  #story .speech .speakerImage,.dialogueEcho .speakerImage{width:clamp(64px,18.5vw,80px);margin-top:3px}
+  #story .speech b,.dialogueEcho b{font-size:14px;margin-bottom:2px}
+  .dialogueEcho{font-size:16px}
   #story .entry+.entry{margin-top:11px;padding-top:11px}
   #console{padding:5px 10px max(8px,env(safe-area-inset-bottom))}
   #console .suggestion{gap:4px;padding:5px 7px}
@@ -277,7 +288,11 @@ mark.term-clue{color:#f0cea2;background:linear-gradient(transparent 69%,#d594433
 @media(max-width:390px){
   .sheet .conditions .badge:nth-child(n+4):not(.logIcon){display:none}
   aside .miniAtlas{width:74px}
-  .reader .scene .titleBlock h2{font-size:16px;flex:none;max-width:54%}
+  .reader .scene .titleBlock h2{font-size:16px;flex:none;max-width:76%}
+  .reader .scene .titleBlock{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:2px}
+  .reader .table .scene .titleBlock h2{max-width:100%;margin:0}
+  .reader .scene .titleBlock .location{display:flex;font-size:11px;line-height:1.1}
+  .reader .scene .location #timeIcon{display:none}
   .reader .scene #readMode{width:34px;min-width:0;padding:0}
   .reader #readMode i{display:none}
   #console .suggestion svg{display:none}

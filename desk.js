@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {mapPoint} from './atlas.js';
+import {mapPoint,mapWorld} from './atlas.js';
 import {paintAtlas} from './atlas-art.js';
 
 const key='mistharbor.desk.v1';
@@ -16,7 +16,7 @@ export function setupDesk(){
   const reading=find('#readMode'),story=find('#story'),body=document.body;
   let raw;
   try{raw=localStorage.getItem(key);}catch{/* Session-only preferences. */}
-  setupFullscreen();
+  const inform=setupFullscreen();
   const prefs=displayOptions(raw);
   // Preserve a paragraph on rotation, including when the sidebar changes sides.
   // A new reply replaces the nodes and owns its own initial scroll position.
@@ -54,6 +54,8 @@ export function setupDesk(){
     body.classList.toggle('reader',prefs.reader);
     body.dataset.textSize=prefs.size;
     header.hidden=prefs.folded;show.hidden=!prefs.folded;
+    hide.setAttribute('aria-expanded',String(!prefs.folded));
+    hide.parentElement.hidden=prefs.folded;
     reading.setAttribute('aria-pressed',String(prefs.reader));
     reading.title=prefs.reader?'恢复场景高度':'收起场景，展开对话';
     reading.setAttribute('aria-label',reading.title);
@@ -65,14 +67,59 @@ export function setupDesk(){
     mark=bookmark();
     if(change)story.dispatchEvent(new Event('scroll'));
   }
-  hide.addEventListener('click',()=>{update({folded:true});show.focus({preventScroll:true});});
-  show.addEventListener('click',()=>{update({folded:false});hide.focus({preventScroll:true});});
+  // Only the artwork and the explicit eye accept the gesture. Never intercept
+  // text selection, a second combat click, or input/IME events.
+  const scene=find('.scene');
+  function toggleTools(){
+    update({folded:!prefs.folded});
+    inform(prefs.folded?'双击场景或按 F2，可唤回顶栏和工具。':'');
+  }
+  function target(event){
+    const control=event.target.closest('button,a,input,textarea,[contenteditable]');
+    return !control||control===hide;
+  }
+  let tap,down,lastTouch=-Infinity;
+  scene.addEventListener('dblclick',event=>{
+    if(event.button===0&&target(event)&&performance.now()-lastTouch>700)toggleTools();
+  });
+  scene.addEventListener('pointerdown',event=>{
+    if(event.pointerType==='mouse')return;
+    down=event.isPrimary&&target(event)?event:null;
+    if(!down)tap=null;
+  });
+  scene.addEventListener('pointercancel',()=>{tap=down=null;});
+  scene.addEventListener('pointerup',event=>{
+    if(event.pointerType==='mouse')return;
+    const start=down,now=performance.now();
+    down=null;
+    const distance=a=>Math.hypot(a.clientX-event.clientX,a.clientY-event.clientY);
+    if(!start||start.pointerId!==event.pointerId||!target(event)||distance(start)>14||
+        event.timeStamp-start.timeStamp>430){tap=null;return;}
+    lastTouch=now;
+    if(tap&&now-tap.time<410&&distance(tap)<30){
+      event.preventDefault();
+      tap=null;
+      toggleTools();
+    }else tap={time:now,clientX:event.clientX,clientY:event.clientY};
+  });
+  hide.addEventListener('click',event=>{
+    if(event.detail===0)toggleTools();
+    else if(event.detail===1)inform('双击这里或场景画面，可收起顶栏和工具。');
+  });
+  show.addEventListener('click',()=>{toggleTools();hide.focus({preventScroll:true});});
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='F2'||event.repeat||event.isComposing||event.defaultPrevented||
+       event.altKey||event.metaKey||event.ctrlKey||document.querySelector('dialog[open]'))return;
+    event.preventDefault();
+    toggleTools();
+  });
   reading.addEventListener('click',()=>update({reader:!prefs.reader}));
   document.addEventListener('click',e=>{
     const size=e.target.closest('button[data-font-size]')?.dataset.fontSize;
     if(sizes.includes(size))update({size});
   });
   update();
+  if(prefs.folded)inform('双击场景或按 F2，可唤回顶栏和工具。');
   return ()=>'<div class="textControls" role="group" aria-label="剧情字号"><span>剧情字号</span>'+
     sizes.map((size,i)=>'<button data-font-size="'+size+'" aria-pressed="'+(prefs.size===size)+'">'+['紧凑','标准','大字'][i]+'</button>').join('')+'</div>';
 }
@@ -92,19 +139,20 @@ export function overview(world,playing){
     pin.style.left=spot.x/384*100+'%';
     pin.style.top=spot.y/208*100+'%';
   }
-  pendingWorld=world;
+  pendingWorld=mapWorld(world);
   if(queued)return;
   queued=true;
   const paint=()=>{
     queued=false;
     const w=pendingWorld;
-    const stamp=[w.climate,w.weather,w.minutes].join('/');
+    const stamp=[w.climate,w.weather,w.minutes,w.day,w.season,w.district,w.explored?.join(',')].join('/');
     if(stamp===signature)return;
     const canvas=map.querySelector('canvas');
     try{
       paintAtlas(canvas.getContext('2d',{alpha:false}),w);
       signature=stamp;
-    }catch{map.classList.add('plainMap');}
+      map.classList.remove('plainMap');
+    }catch{canvas.width=canvas.width;signature=undefined;map.classList.add('plainMap');}
   };
   if(!signature&&window.requestIdleCallback)window.requestIdleCallback(paint,{timeout:500});
   else requestAnimationFrame(paint);
@@ -167,4 +215,5 @@ function setupFullscreen(){
     sync();
   });
   sync();
+  return inform;
 }

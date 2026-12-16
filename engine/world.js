@@ -1,6 +1,6 @@
 import { dialogueIntent } from './dialogue.js';
 import { initEquipment, dropEquipment } from './equipment.js';
-import { initialize, environmentAction, locationOf, regionOf } from './conditions.js';
+import { districts, initialize, environmentAction, locationOf, regionOf } from './conditions.js';
 import { illumination } from './effects.js';
 import { modifiers, breakdown } from './rules.js';
 import { parseIntent } from './intent.js';
@@ -11,6 +11,31 @@ const gear = ['潮汐护符','鹰眼指环','赤铜徽章','雾行靴','回声�
 const pick = (list, roll) => list[roll(list.length)-1];
 const choose = (name, list, roll) => name === '随机' ? pick(list, roll) : name;
 export const groups = ['origins','backgrounds','hooks','twists'];
+
+// Arrival and migration use the same landmark slots. A route path, promised
+// meeting, narrative place or player input is never evidence of a visit.
+export function exploredLandmarks({world, scene, history = [], premise, expedition}) {
+  const saved = Array.isArray(world?.explored);
+  const seen = new Set(saved ? world.explored : []);
+  const visit = name => seen.add(districts.indexOf(regionOf(name)));
+  visit(world?.district ?? scene?.district);
+  if (!saved) {
+    // Version 1.0 recorded the starting district in the premise and emitted
+    // local arrival events. Even older saves lack a trustworthy preset.
+    if (world && history[0]?.outcome === 'opening' && !history[0].district) visit(premise?.origins?.district);
+    for (const turn of history) {
+      visit(turn.district);
+      if (turn.district || !Array.isArray(turn.events)) continue;
+      for (const event of turn.events) {
+        if (typeof event !== 'string' || !event.startsWith('抵达')) continue;
+        const pair = event.slice(2).split(' · ');
+        if (pair.length === 2 && terrain.includes(pair[1])) visit(pair[0]);
+      }
+    }
+    for (const row of expedition?.archives ?? []) visit(row.location);
+  }
+  return districts.flatMap((_,i) => seen.has(i) ? [i] : []);
+}
 
 // The committed snapshot owns the next random sequence. Retries do not reroll it.
 export async function roller(seed = crypto.randomUUID()) {
@@ -47,6 +72,7 @@ export function build(config, version, roll, randomize = false) {
     gear:choose(start.gear,gear,roll),
   };
   world.owned = [world.gear];
+  world.explored = exploredLandmarks({world});
   const state={ projectVersion:version, premise, environment, story, rules, hero, world, simulation:structuredClone(config.simulation) };
   initEquipment(state,config.equipment);
   const events=initialize(state);
@@ -64,13 +90,19 @@ export function describe(state) {
 }
 
 export function travel(text) {
+  // A route enquiry may start with the same verb as a departure and have
+  // no question mark. Keep questions about a later action separate.
+  const first = text.split(/[，,。；;！!\n]|然后|接着|随后/,1)[0];
+  if (/[?？吗]|是否|会怎样|的话/.test(text) ||
+      /怎么|如何|能否|可否|多久|多远|多少|几分钟|几小时|哪条路|还是|呢$/.test(first)) return;
   return regionOf(text.trim().match(/^(?:(?:我|想|要|打算|决定|直接|先|尝试|现在|再|准备|动身|马上|请|立刻|然后|就)*|\/)(?:前往|去|回到|赶往|走向|进入|返回|登上|探索|转往|走去|来到|奔向|到)(沉钟码头|旧钟楼|守雾灯塔|盐灯街|流沙驿站|赤陶集市|日轮神殿|烽火台)/)?.[1]);
 }
 export function interpret(state, input) {
   const dialogue=dialogueIntent(input,state.world);
   if(state.combat&&dialogue)return {kind:'unknown'};
   if(dialogue)return {kind:'narrate',dialogue,elapsed:dialogue.minutes??1,wait:['wait','sleep','untilMeeting'].includes(dialogue.mode)};
-  if (!state.combat && !/[?？吗]|是否|会怎样|的话/.test(input) && travel(input)) return { kind:'narrate', destination:travel(input) };
+  const destination = !state.combat && travel(input);
+  if (destination) return { kind:'narrate', destination };
   const intent = environmentAction(input,state) || parseIntent(input,!!state.combat);
   const { enemy, tier, dc } = describe(state);
   if (intent.kind === 'engage') return { kind:'engage', enemy, tier };
@@ -102,6 +134,7 @@ export function progress(state, decision, result, roll) {
   if (decision.destination && decision.destination!==w.district) {
     w.district=decision.destination;
     w.terrain=pick(terrain,roll);
+    w.explored=exploredLandmarks(state);
     events.push('抵达'+locationOf(w)+' · '+w.terrain);
   }
 }

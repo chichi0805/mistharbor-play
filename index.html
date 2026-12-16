@@ -32,11 +32,10 @@
         <button data-cmd="audio" aria-label="开启声音" title="开启声音" id="audio"><i data-icon="muted"></i></button>
         <div id="quickMix" role="group" aria-label="音乐与环境声"></div>
         <button data-cmd="settings" title="设置" aria-label="设置"><i data-icon="settings"></i></button>
-        <button id="foldNav" title="隐藏顶栏" aria-label="隐藏顶栏" aria-controls="masthead" aria-expanded="true"><i data-icon="chevron"></i></button>
       </div>
     </div>
   </header>
-  <button id="unfoldNav" type="button" title="显示顶栏" aria-label="显示顶栏" aria-controls="masthead" aria-expanded="false" hidden><i data-icon="chevron"></i></button>
+  <button id="unfoldNav" type="button" title="恢复顶栏与工具" aria-label="恢复顶栏与工具" aria-keyshortcuts="F2" aria-controls="masthead" aria-expanded="false" hidden><i data-icon="chevron"></i>恢复顶栏与工具</button>
   <main>
     <aside>
       <section class="sheet panel">
@@ -80,6 +79,7 @@
         <div class="sceneTools">
           <button id="readMode" aria-controls="story" aria-pressed="false" title="收起场景，展开对话"><i data-icon="book"></i><span>阅读</span></button>
           <button type="button" data-cmd="panorama" title="查看场景全景" aria-label="查看场景全景"><i data-icon="landscape"></i></button>
+          <button id="foldNav" type="button" title="双击收起顶栏与工具 · F2" aria-label="双击收起顶栏与工具" aria-controls="masthead" aria-keyshortcuts="F2" aria-expanded="true"><i data-icon="hideTools"></i></button>
           <button type="button" id="gameScreen" aria-label="全屏" title="全屏" aria-pressed="false"><i data-icon="expand"></i><span>全屏</span></button>
         </div>
         <div class="titleBlock">

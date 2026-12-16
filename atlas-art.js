@@ -2,7 +2,6 @@
 // The navigation layer draws the traveller, route lights, captions and weather.
 const W=384,H=208,N=W*H;
 const towns=[[65,92],[163,157],[302,125],[234,54]];
-const links=[[0,1],[1,2],[2,3],[3,0],[1,3]];
 const {floor,round,abs,min,max,sin,cos,sqrt,imul}=Math;
 const clamp=t=>min(1,max(0,t));
 function hash(x,y){
@@ -24,29 +23,85 @@ function segment(x,y,a,b){
   const dx=x-a[0],dy=y-a[1],t=clamp((dx*u+dy*v)/(u*u+v*v));
   return (dx-u*t)**2+(dy-v*t)**2;
 }
-function roadAt(x,y){
-  let d=1e6;
-  for(const [i,j] of links)d=min(d,segment(x,y,towns[i],towns[j]));
-  return sqrt(d);
-}
-// Only the verge and a small tree clearance need exact distances. Restrict
-// projections to these strips, shared by all four climates.
-let routeDistances;
-function routes(){
-  if(routeDistances)return routeDistances;
-  const field=new Float32Array(N).fill(12);
-  for(const [a,b] of links){
-    const v=towns[a],w=towns[b];
-    const left=min(v[0],w[0])-10,right=max(v[0],w[0])+10;
-    for(let y=min(v[1],w[1])-10;y<=max(v[1],w[1])+10;y++){
-      for(let x=left;x<=right;x++){
-        const at=y*W+x;
-        field[at]=min(field[at],sqrt(segment(x,y,v,w)));
-      }
+// A road enters a settlement from its gate, not through the rooftops. The
+// original four indices stay at the foot of each building. Keep forks as
+// exact vertices when rounding corners so the glow never leaves the road.
+function bend(points){
+  const result=[points[0]];
+  for(let i=1;i<points.length-1;i++){
+    const [x,y]=points[i];
+    for(const j of [i-1,i+1]){
+      const [u,v]=points[j],t=min(.32,5/sqrt((x-u)**2+(y-v)**2));
+      result.push([round(x+(u-x)*t),round(y+(v-y)*t)]);
     }
   }
-  routeDistances=field;
+  result.push(points.at(-1));
+  return result;
+}
+function roads(desert){
+  const west=[99,93],south=[191,155],east=[268,129],north=[198,70];
+  const quay=bend([towns[0],[77,97],[88,96],west]);
+  const coast=bend([west,[99,105],[105,114],[111,119],[125,133],[130,144],
+    [138,156],[151,159],towns[1]]);
+  const market=bend([towns[1],[172,160],[183,160],south]);
+  const farms=bend([south,[202,147],[214,144],[234,147],[247,144],[259,134],east]);
+  const steps=bend([east,[280,128],[290,131],[298,129],towns[2]]);
+  const ridge=bend([west,[104,82],[114,77],[125,76],[139,64],[151,63],
+    [165,69],[177,70],[188,67],north]);
+  const beacon=bend([north,[210,69],[220,61],[229,60],towns[3]]);
+  const pass=bend([east,[265,117],[254,111],[253,101],[260,91],[260,74],
+    [255,65],[243,63],towns[3]]);
+  const crossing=bend([south,[195,145],[191,134],[195,126],
+    ...(desert?[[206,116],[213,105],[206,95],[208,85]]:
+      [[211,119],[217,115],[217,88],[212,81]]),north]);
+  const reverse=points=>points.slice().reverse();
+  const join=(a,...branches)=>[...a,...branches.flatMap(b=>b.slice(1))];
+  const paths={
+    '01':join(quay,coast),
+    '02':join(quay,coast,market,farms,steps),
+    '03':join(quay,ridge,beacon),
+    '12':join(market,farms,steps),
+    '13':join(market,crossing,beacon),
+    '23':join(reverse(steps),pass),
+  };
+  const segments=[quay,coast,market,farms,steps,ridge,beacon,pass,crossing].flatMap(
+    road=>road.slice(1).map((point,i)=>[road[i],point]));
+  return {paths,segments};
+}
+const coastRoads=roads(false),caravanRoads=roads(true);
+const roadMap=climate=>climate==='沙漠边城'?caravanRoads:coastRoads;
+
+// Expand an ordered list of stops into the very same polyline as the terrain.
+// Return copies: a renderer is free to tween the waypoints without altering it.
+export function atlasPath(path,world={}){
+  if(!Array.isArray(path)||!path.length)return [];
+  for(const i of path)if(!Number.isInteger(i)||!towns[i])return [];
+  const mesh=roadMap(world?.climate);
+  const points=[towns[path[0]]];
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i];
+    if(a===b)continue;
+    const line=mesh.paths[''+min(a,b)+max(a,b)];
+    points.push(...(a<b?line:line.slice().reverse()).slice(1));
+  }
+  return points.map(([x,y])=>({x,y}));
+}
+
+// Rasterize only the short, expanded bounding boxes of individual road
+// segments. The exploration fringe reuses this exact distance metric.
+function distances(field,segments,radius){
+  for(const [v,w] of segments){
+    const left=max(0,min(v[0],w[0])-radius),right=min(W-1,max(v[0],w[0])+radius);
+    const top=max(0,min(v[1],w[1])-radius),bottom=min(H-1,max(v[1],w[1])+radius);
+    for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+      const at=y*W+x;
+      field[at]=min(field[at],sqrt(segment(x,y,v,w)));
+    }
+  }
   return field;
+}
+function routes(mesh){
+  return mesh.field??=distances(new Float32Array(N).fill(28),mesh.segments,26);
 }
 function nearTown(x,y,pad=0){
   return towns.some(([u,v])=>abs(x-u)<28+pad&&y>v-35-pad&&y<v+15+pad);
@@ -69,12 +124,31 @@ const palette={
   沙漠边城:[0x933e37,0xba5b38,0xd68046,0xe6974e,0xefae60,0xffd58a, 0xb65f38,0xcf7340,0xe49250,0xefaa5d,0xf4bb6a],
 };
 
-function compose(climate){
-  const desert=climate==='沙漠边城',snow=climate==='山地',wild=climate==='密林';
-  const p=palette[climate];
+const seasons=['春','夏','秋','冬'];
+function seasonOf(world){
+  if(seasons.includes(world?.season))return world.season;
+  const day=Number.isInteger(world?.day)&&world.day>0?world.day:1;
+  return seasons[floor((day-1)/30)%4];
+}
+function compose(climate,season){
+  const desert=climate==='沙漠边城',mountain=climate==='山地',wild=climate==='密林';
+  const winter=season==='冬',spring=season==='春',autumn=season==='秋';
+  const snow=!desert&&(winter||mountain&&season!=='夏');
+  const p=palette[climate].slice();
+  if(desert){
+    const dust=winter?0x91859a:spring?0xf7db96:autumn?0xff6226:0xffb443;
+    for(let i=0;i<p.length;i++)p[i]=mix(p[i],dust,winter ? .32:.12);
+  }else if(winter){
+    p.splice(6,5,0x647789,0x8aa0ab,0xadc2c4,0xcadbd6,0xf0f2e2);
+    for(let i=0;i<6;i++)p[i]=mix(p[i],0x9cb3d1,.25);
+  }else if(autumn){
+    for(let i=6;i<p.length;i++)p[i]=mix(p[i],0xdf8f3a,.42);
+  }else if(!spring){
+    for(let i=6;i<p.length;i++)p[i]=mix(p[i],0x185735,.19);
+  }
   let seed=286;
   const rnd=n=>floor(n*((seed=(imul(seed,1664525)+1013904223)>>>0)/4294967296));
-  const pix=new Uint32Array(N),mask=new Uint8Array(N),dist=routes();
+  const pix=new Uint32Array(N),mask=new Uint8Array(N),dist=routes(roadMap(climate));
   const lamps=[];
   let surface=pix;
   function dot(x,y,c){
@@ -128,7 +202,7 @@ function compose(climate){
   surface=mask;
   poly(shore,1);
   for(const [x,y,w,h] of islands)ellipse(x,y,w,h,1);
-  if(wild||snow){
+  if(wild||mountain){
     poly([[-1,-1],[345,-1],[298,42],[235,21],[199,30],[162,46],[102,16],[58,42],[22,52],[-1,85]],1);
     poly([[-1,123],[34,139],[66,169],[116,173],[155,205],[214,187],[267,178],[384,203],[384,210],[-1,210]],1);
   }
@@ -141,7 +215,8 @@ function compose(climate){
     const ground=land[min(H-1,max(0,yv))*W+min(W-1,max(0,xv))];
     let water=false;
     if(y>66&&y<155&&x>95&&x<280){
-      water=((xv-159)/20)**2+((yv-96)/10)**2<1 || ((xv-234)/14)**2+((yv-100)/6)**2<1;
+      water=((xv-159)/20)**2+((yv-96)/10)**2<1 || (desert?
+        ((xv-234)/14)**2+((yv-100)/6)**2<1:((xv-221)/23)**2+((yv-101)/10)**2<1);
       if(!desert)for(let s=1;s<river.length&&!water;s++){
         const r=x<138?3.7:x>240?1.9:2.6;
         water=segment(x+(xv-x)*.34,y+(yv-y)*.32,river[s-1],river[s])<r*r;
@@ -206,7 +281,8 @@ function compose(climate){
         color=cliff[face===drop?0:face===1?3:slab>.62?2:slab>.23?1:0];
       }
     }
-    if(way<4.1){
+    const ferry=!desert&&x>=210&&x<=224&&y>=91&&y<=111&&mask[i]===2;
+    if(way<4.1&&!ferry){
       if(way>3.2)color=mix(color,sand[0],.45);
       else if(way>2.7)color=sand[1];
       else color=sand[way>2?2:k<7?2:k>93?4:3];
@@ -261,7 +337,7 @@ function compose(climate){
     facets(stone[1],[-.72,.04],[-.43,-.18],[-.32,-.21],[-.1,-.61],[-.22,-.21],[-.19,-.08],[-.39,.04]);
     facets(stone[4],[-.42,-.04],[-.12,-.4],[-.15,-.2]);
     facets(stone[0],[.29,-.55],[.51,-.36],[.58,-.23],[.82,0],[.53,-.13],[.48,-.26]);
-    const cap=snow ? .57:.32;
+    const cap=winter ? .72:snow ? .57:.32;
     const snowline=[[-.88,.74],[-.48,.52],[-.61,.85],[-.47,.79],[-.42,.91],[-.21,.49],[-.3,.85],[-.12,.66],[.06,1],[.06,.42],[.4,.77],[.34,.52],[.68,.78],[.56,.49],[.82,.68]];
     poly([pt(-.1,-1),pt(.03,-1),...snowline.reverse().map(([a,b])=>pt(a*cap-.04,-1+b*cap))],ice[1]);
     facets(ice[2],[-.1,-1],[-.1-.78*cap,-1+.95*cap],[-.09-.44*cap,-1+.6*cap],[-.11-.43*cap,-1+.92*cap],[-.08,-1+.52*cap],[-.07,-1+.81*cap],[.01,-1+.61*cap],[-.01,-1]);
@@ -273,7 +349,7 @@ function compose(climate){
   }
   if(desert)for(let i=0;i<54;i++){
     const x=rnd(W),y=rnd(H),w=8+rnd(19);
-    if(roadAt(x,y)<w*.89||nearTown(x,y,6))continue;
+    if(dist[y*W+x]<w*.89||nearTown(x,y,6))continue;
     for(let j=-w;j<w;j++){
       const top=y-round((1-j*j/(w*w))*w*.26);
       box(x+j,top,1,1+floor((w-abs(j))*.25),j<0?0xf9b55f:0xc56735);
@@ -284,23 +360,25 @@ function compose(climate){
     [352,24,35,31],[374,36,25,26],[306,44,35,32],[334,53,38,49],[363,64,30,34],
     [279,55,18,19],[347,75,24,23],[374,115,22,29],
     [338,185,32,31],[373,191,37,43],[359,204,25,25],
-    ...(wild||snow||desert?[[30,28,28,36],[2,43,29,25],[57,32,28,26],[100,24,28,23],
+    ...(wild||mountain||desert?[[30,28,28,36],[2,43,29,25],[57,32,28,26],[100,24,28,23],
       [194,19,27,24],[33,187,32,29],[4,198,18,33]]:[])
   ])peak(...group);
 
   // A few hand-placed wooden spans, aligned exactly with the paths.
-  function bridge(a,b,t,half){
-    const [x,y]=towns[a],[u,v]=towns[b],l=sqrt((x-u)**2+(y-v)**2);
+  function bridge([x,y],[u,v],half){
+    const l=sqrt((x-u)**2+(y-v)**2);
     const dx=(u-x)/l,dy=(v-y)/l;
-    const pos=(k,s)=>[round(x+t*(u-x)+k*dx-s*dy),round(y+t*(v-y)+k*dy+s*dx)];
-    const strip=(s,c)=>line(...pos(-half,s),...pos(half,s),c);
-    for(let j=-5;j<=5;j++)strip(j,0x5c392b);
-    for(let j=-half;j<=half;j++){
-      const color=[0xb87b44,0xf5bc6c,0xb37a41,0x915237][(j+half)%4];
-      line(...pos(j,-3),...pos(j,3),color);
+    const pos=(k,s)=>[round((x+u)/2+k*dx-s*dy),round((y+v)/2+k*dy+s*dx)];
+    const [cx,cy]=pos(0,0);
+    const timbers=[0x915237,0xe7ac62,0xbd804d,0x6b4333];
+    // Sampling along the span avoids pinholes between diagonal planks.
+    for(let j=-half-5;j<=half+5;j++)for(let i=-half-5;i<=half+5;i++){
+      const long=round(dx*i+dy*j),side=round(dx*j-dy*i);
+      if(abs(side)>5||abs(long)>half)continue;
+      const c=abs(side)===5?0x452a27:abs(side)===4?0x704027:timbers[(long+half)%4];
+      dot(cx+i,cy+j,c);
     }
     for(const s of [-4,4]){
-      strip(s,0x452a27);
       line(...pos(-half,s).map((z,i)=>z-i),...pos(half,s).map((z,i)=>z-i),0xe7a85f);
       for(const j of [-half,0,half]){
         const [u,v]=pos(j,s);
@@ -308,12 +386,19 @@ function compose(climate){
       }
     }
   }
-  if(!desert){bridge(0,1,.55,9);bridge(1,3,.55,8);bridge(3,2,.4,6);}
+  if(!desert){
+    bridge([111,119],[125,133],9);
+    bridge([260,74],[260,90],7);
+  }
 
   const fir=snow?[0x11283d,0x1c4351,0x376363,0x609183,0xb8dae1]:
     [0x132f32,0x1e4940,0x336149,0x58844d,0x8da259];
-  const green=wild?[0x102f30,0x12503e,0x187152,0x3c9856,0x86b752]:
+  const green=winter?[0x233245,0x3a4c5f,0x496e7c,0x86a6b3,0xddeaea]:
+    autumn?[0x48282b,0x7f4230,0xae612d,0xde862c,0xffc552]:
+    wild?[0x102f30,0x12503e,0x187152,0x3c9856,0x86b752]:
     [0x1f3931,0x2c5539,0x487340,0x7a974a,0xb2b85b];
+  const blossoms=spring?[0x452b40,0x7e4057,0xb35b66,0xe89a89,0xffd8b0]:
+    [0x462932,0x783637,0xaa4e36,0xd47834,0xf4ad47];
   function tree(x,y,h,kind){
     const pine=kind===1;
     const w=round(h*(pine ? .26:.39));
@@ -352,13 +437,15 @@ function compose(climate){
       }
       dot(x,y-h,fir[4]);
     }else{
-      const c=kind===2?[0x462932,0x783637,0xaa4e36,0xd47834,0xf4ad47]:green;
+      const c=kind===2&&!winter?blossoms:autumn&&hash(x,y)%4===0?
+        [0x492934,0x652932,0x9b3831,0xbc4a35,0xf47b3e]:green;
       ellipse(x,y-h+w,w,w,c[0]);
       for(const [u,v,r] of [[-.57,.31,.57],[.48,.3,.56],[.2,-.25,.7],[-.29,-.53,.61],[-.33,.11,.52]]){
         const tx=x+round(w*u),ty=y-h+w+round(w*v),s=max(1,round(w*r));
         ellipse(tx,ty,s,s,c[1]);
         ellipse(tx-1,ty-1,s-1||1,s-1||1,c[v<0?3:2]);
         box(tx-1,ty-s,2,1,c[4]);dot(tx-s,ty-s+1,c[3]);
+        if(winter)box(tx-s+1,ty-s+1,s+1,1,0xdde7ef);
       }
     }
   }
@@ -381,7 +468,7 @@ function compose(climate){
     if(dist[at]<8||dist[round(y-h*.64)*W+x]<8)continue;
     if(x>128&&x<253&&y<138&&mask[(y-round(h*.57))*W+x]===2)continue;
     if((x>280&&y<55)||(x>334&&y>164&&y<187))continue;
-    const pine=snow||!wild&&rnd(10)<7;
+    const pine=mountain||(!wild?rnd(10)<7:hash(x,y)%9===0);
     trees.push([x,y,h,pine?1:rnd(12)?0:2]);
   }
   for(let i=0;i<220;i++){
@@ -394,6 +481,13 @@ function compose(climate){
   for(const [x,y,h,k] of trees){
     if(k===3)rock(x,y,h);
     else tree(x,y,h,k);
+  }
+  // Small flecks of blossom, grain or snow along the unrutted verges.
+  for(let j=0;j<650;j++){
+    const x=rnd(W),y=rnd(H),i=x+y*W;
+    if(mask[i]!==1||dist[i]<5||dist[i]>10||nearTown(x,y))continue;
+    const c=desert?0xffda85:winter?0xf5f9ff:autumn?0xffc148:spring?0xffe5be:0xffdf67;
+    dot(x,y,c);dot(x+2,y+1,c);
   }
 
   const ink=0x251f2a,wood=0x73412d,oak=0xb46a3e,gold=0xffcb72,cream=0xffe7ad;
@@ -514,8 +608,37 @@ function compose(climate){
       }
     }
   }
+  // Fingerposts share the four junctions. Their shadows sit outside the track.
+  for(const [x,y,flip] of [[93,88,1],[199,77,1],[202,158,-1],[274,123,1]]){
+    shade(x+2,y,4,1);
+    box(x-1,y-6,2,7,ink);box(x-1,y-5,1,5,oak);
+    box(x-3,y-6,7,3,wood);box(x-3,y-6,7,1,gold);
+    dot(x+flip*4,y-5,oak);dot(x-1,y-7,cream);
+  }
   if(!desert){
-    if(!snow&&!wild){
+    // A meltwater spring feeds the eastern branch above the upper bridge.
+    rock(275,68,4);rock(281,66,4);
+    line(277,66,273,72,0x296584);line(278,66,274,72,0x60afce);
+    line(279,66,276,72,0xceede3);
+    box(273,72,5,1,0xddf6e9);box(271,73,3,1,0x84cece);
+    // Ferry across the widened pool. A tow line and two short timber jetties
+    // leave an actual stretch of water between the banks.
+    line(214,91,214,112,0x5a5347);
+    for(const y of [89,109]){
+      box(213,y,8,6,ink);
+      for(let j=0;j<5;j++)box(214,y+j,6,1,j%2?wood:oak);
+      for(const x of [213,220]){
+        box(x,y-1,1,7,wood);
+        box(x,y-1,1,1,gold);box(x,y+4,1,1,gold);
+      }
+    }
+    box(211,104,12,1,0x9fe3d2);box(214,106,6,1,0x76cfc1);
+    poly([[210,99],[224,99],[221,104],[213,104]],ink);
+    box(213,100,9,2,wood);box(211,99,12,1,gold);
+    box(214,96,1,4,ink);box(220,96,1,4,ink);
+    box(213,95,9,2,red[2]);box(215,94,5,1,red[4]);
+    lamp(216,97,2,2,5);
+    if(!mountain&&!wild){
       sailboat(44,157,10);sailboat(88,25,7);sailboat(221,196,6);
     }
     sailboat(23,102,7);
@@ -654,14 +777,165 @@ function compose(climate){
     lamp(233,18,3,4,18);
   }
   lantern(224,51);lantern(244,50);
-  return {climate,pix,lamps:lamps.filter(([x,y,w])=>!w||pix[y*W+x]===0xffdf89)};
+  return {climate,season,pix,lamps:lamps.filter(([x,y,w])=>!w||pix[y*W+x]===0xffdf89)};
+}
+
+function exploredMask(explored){
+  if(explored===undefined)return 15;
+  if(!Array.isArray(explored))return 0;
+  let mask=0;
+  for(const i of explored)if(Number.isInteger(i)&&i>=0&&i<4)mask|=1<<i;
+  return mask;
+}
+
+// There are two kinds of mist. Weather veils the painted terrain. Unexplored
+// regions instead get opaque cloud banks, with no sample from the hidden town.
+let mist;
+function cloudBanks(){
+  if(mist)return mist;
+  const depth=new Uint8Array(N),drift=new Int8Array(N);
+  for(let i=0;i<N;i++){
+    const x=i%W,y=floor(i/W);
+    const a=noise(x/55+38,y/37+8);
+    const b=noise(x/18+7,y/14);
+    const c=noise(x/6,y/5+40);
+    drift[i]=round((a-.5)*29+(b-.5)*20+(c-.5)*11+(noise(x/2,y/2)-.5)*5);
+    const u=x+20*b+10*a,v=y+12*b+4*c+6*sin(x/39);
+    // Distort the broad banks before laying in narrow horizontal streamers.
+    const broad=noise(u/54,v/35);
+    const middle=noise(u/23+67,v/13);
+    const ridge=noise(u/27,v/3.7);
+    const haze=clamp(.47*broad+.32*middle+.14*ridge+.07*c);
+    depth[i]=min(12,floor(haze*13));
+  }
+  // A broken, bright lip on the windward side gives the banks some volume.
+  for(let y=1;y<H-2;y++)for(let x=0;x<W;x++){
+    const i=y*W+x;
+    if(depth[i]>=7&&depth[i+W]>=8&&depth[i-W]<7)depth[i]+=2;
+    if(depth[i]<5&&depth[i+W*2]<=3)depth[i]=max(0,depth[i]-1);
+  }
+  // Fine strands curl out of the denser banks in pairs. Their position is
+  // fixed to the chart so rewinding or changing the hour cannot shift them.
+  for(let j=0;j<220;j++){
+    const x=hash(j,3)%W,y=hash(j,11)%H;
+    const span=6+hash(j,23)%24;
+    for(let k=0;k<span&&x+k<W;k++){
+      const u=x+k,v=y+round(1.6*sin(k*.21+j)+k*.1);
+      if(v<0||v>=H-2)continue;
+      const i=v*W+u;
+      if(k===0||k===span-1||depth[i]<3)continue;
+      depth[i]+=1+(k<span*.55?1:0);
+      if(k>span*.35&&k<span*.72)depth[i+W*2]++;
+    }
+  }
+  return mist={depth,drift};
+}
+
+const regions=[[114,99],[124,86],[108,104],[107,85]];
+let sight;
+function opening(mesh,mask){
+  if(sight?.mask===mask&&sight.mesh===mesh)return sight.alpha;
+  const {drift}=cloudBanks();
+  const alpha=new Uint8Array(N);
+  const lines=[];
+  for(const [key,path] of Object.entries(mesh.paths)){
+    // 02 goes past 1. Visiting just its endpoints doesn't open the market.
+    if(key==='02'||!(mask&(1<<key[0]))||!(mask&(1<<key[1])))continue;
+    for(let j=1;j<path.length;j++)lines.push([path[j-1],path[j]]);
+  }
+  const corridor=distances(new Float32Array(N).fill(72),lines,33);
+  for(let i=0;i<N;i++){
+    const x=i%W,y=floor(i/W);
+    let clear=24-corridor[i],closest=10;
+    for(let j=0;j<4;j++){
+      const u=x-towns[j][0],v=y-towns[j][1]+17;
+      if(mask&(1<<j)){
+        const dx=u/regions[j][0],dy=v/regions[j][1];
+        clear=max(clear,(1-dx*dx-dy*dy)*41);
+      }else{
+        // Even when all neighbouring roads are known, protect the whole
+        // silhouette, including the crane, golden flame and window glows.
+        closest=min(closest,(u/52)**2+(v/41)**2);
+      }
+    }
+    // The mist can lap over the verge, never across a surveyed crossing.
+    // Keep the unvisited-town mask below as the final hard limit.
+    const front=max(19-corridor[i],min(clear,(closest-1.63)*23)+drift[i]);
+    alpha[i]=round(255*min(clamp((front+12)/26),clamp((closest-.93)*3.8)));
+  }
+  sight={mesh,mask,alpha};
+  return alpha;
+}
+function chartMist(data,mask,climate,daylight,twilight){
+  const {depth}=cloudBanks(),visibility=opening(roadMap(climate),mask);
+  const sky=climate==='沙漠边城'?[0x281c39,0x62405b,0xb37262,0xffd596]:
+    climate==='密林'?[0x0b1a31,0x174448,0x387c75,0xcde5ae]:
+    climate==='山地'?[0x121831,0x2d406d,0x657eb0,0xd3effa]:
+    [0x0a172d,0x1b375a,0x437794,0xb6e1de];
+  const hues=[];
+  for(let k=0;k<19;k++){
+    const u=clamp((k-2+daylight*3)/16)*2.98,j=floor(u);
+    let tone=mix(sky[j],sky[j+1],u-j);
+    if(twilight)tone=mix(tone,0xc26b76,twilight*k*.009);
+    hues.push(tone);
+  }
+  for(let i=0;i<N;i++){
+    if(visibility[i]===255)continue;
+    const x=i%W,y=floor(i/W),offset=i*4;
+    const fringe=visibility[i]/255;
+    const level=depth[i]+round(7*sin(fringe*Math.PI));
+    let c=hues[min(18,level)];
+    // Engraved eddies run along the advancing lip of the fog.
+    if(visibility[i]>96&&visibility[i]<117)c=mix(c,0xdce6cb,.19);
+    const v=clamp(((x-192)/222)**2+((y-104)/133)**2-.25);
+    c=mix(c,0x090e23,.47*v);
+    const strength=1-fringe*fringe*(3-2*fringe);
+    data[offset]+=( (c>>16) -data[offset])*strength;
+    data[offset+1]+=((c>>8&255)-data[offset+1])*strength;
+    data[offset+2]+=((c&255)-data[offset+2])*strength;
+  }
+}
+
+// A small double-ring compass cut into the unused corner of the chart.
+function compass(data){
+  const x=352,y=176;
+  function mark(a,b,c,t=1){
+    const i=((y+b)*W+x+a)*4;
+    data[i]+=( (c>>16) -data[i])*t;
+    data[i+1]+=((c>>8&255)-data[i+1])*t;
+    data[i+2]+=((c&255)-data[i+2])*t;
+  }
+  const ink=0x192235,gold=0xd0a05f,silk=0xffecac;
+  for(let v=-19;v<=19;v++)for(let u=-19;u<=19;u++){
+    const radius=sqrt(u*u+v*v);
+    if(radius<16)mark(u,v,ink,.70);
+    if(abs(radius-15)<.46||abs(radius-12)<.41)mark(u,v,gold,.81);
+    if(radius>15&&radius<17&&abs(sin(12*Math.atan2(v,u)))<.25)mark(u,v,silk,.83);
+    if(abs(abs(u)-abs(v))<2&&abs(u)<10&&abs(v)<10)mark(u,v,abs(u)>abs(v)?gold:0x805031,.88);
+  }
+  for(const [a,b] of [[0,-1],[0,1],[-1,0],[1,0]]){
+    for(let j=0;j<=19;j++){
+      const w=max(0,round((19-j)*.25)-1);
+      const border=j>16?0:1;
+      for(let k=-w-border;k<=w+border;k++){
+        const inked=abs(k)>w?ink:k>0?0x975642:k<0?gold:silk;
+        mark(a*j-b*k,b*j+a*k,inked);
+      }
+    }
+  }
+  for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++){
+    const d=abs(x)+abs(y);
+    if(d<=3)mark(x,y,[silk,0x54bdba,ink,gold][d]);
+  }
 }
 
 let cache;
 export function paintAtlas(ctx,world={}){
   const climate=Object.hasOwn(palette,world?.climate)?world.climate:'海港';
-  if(cache?.climate!==climate)cache=compose(climate);
+  const season=seasonOf(world);
+  if(cache?.climate!==climate||cache.season!==season)cache=compose(climate,season);
   const {pix,lamps}=cache;
+  const explored=exploredMask(world?.explored);
   const hour=Number.isFinite(world?.minutes)?world.minutes/60:20;
   const daylight=clamp((sin((hour-6)*Math.PI/12)+.27)*1.4);
   const twilight=clamp(1-min(abs(hour-6),abs(hour-18))/2.2);
@@ -693,7 +967,7 @@ export function paintAtlas(ctx,world={}){
   function light(at,w){
     data[at]+=w*175;data[at+1]+=w*95;data[at+2]+=w*23;
   }
-  if(climate!=='沙漠边城'){
+  if(climate!=='沙漠边城'&&(explored&8)){
     for(let x=105;x<=229;x++){
       const dx=229-x,y=21.5+dx*.085,w=2+dx*.098;
       for(let v=floor(y-w);v<=y+w;v++){
@@ -714,5 +988,7 @@ export function paintAtlas(ctx,world={}){
       data[i]=255;data[i+1]=v?193:231;data[i+2]=v?79:152;
     }
   }
+  if(explored!==15)chartMist(data,explored,climate,daylight,twilight);
+  compass(data);
   ctx.putImageData(frame,0,0);
 }

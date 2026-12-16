@@ -1,4 +1,4 @@
-import { paintAtlas } from './atlas-art.js';
+import { paintAtlas, atlasPath } from './atlas-art.js';
 import { enterMap,engineReady } from './runtime.js';
 
 const hubs=[
@@ -15,10 +15,43 @@ const stamp=t=>'第 '+(1+Math.floor(t/1440))+' 天 '+String(Math.floor(t/60)%24)
 export function mapPoint(world){
   const i=hubs.findIndex(h=>h[0]===world.district);
   if(i===-1)return null;
-  return {...position(i),label:hubs[i][Number(world.climate==='沙漠边城')]};
+  return {index:i,...position(i),label:hubs[i][Number(world.climate==='沙漠边城')]};
 }
 
-// The map is a schematic. Passing a landmark on the way does not visit it.
+// The same known place names are on the signposts in all maps. Only the
+// referee has authority to reveal a place. A missing record never reveals all.
+export function mapWorld(world){
+  const here=mapPoint(world)?.index;
+  const visited=new Set(Array.isArray(world.explored)?world.explored:[]);
+  const explored=hubs.map((_,i)=>i).filter(i=>i===here||visited.has(i));
+  return {...world,explored};
+}
+function signs(world,fallback=false,locked=false){
+  const here=mapPoint(world)?.index;
+  return hubs.map((point,i)=>{
+    const active=i===here,known=world.explored.includes(i);
+    const title=point[Number(world.climate==='沙漠边城')];
+    const info=active?'你在这里':known?'去过':'尚未到访';
+    const attr=fallback?'data-dest':'data-atlas-stop';
+    return '<button '+attr+'="'+i+'" class="stop'+(active?' homeStop':known?'':' veiled')+
+      '" style="left:'+point[2]/384*100+'%;top:'+point[3]/208*100+'%" aria-label="'+title+' · '+info+
+      '" title="'+title+' · '+info+'"'+(fallback&&(locked||active)?' disabled':'')+'>'+
+      (active?'◆ ':known?'':'<span aria-hidden="true">?</span>')+title+'</button>';
+  }).join('');
+}
+
+// If Phaser is unavailable keep the same fog and geography. If the browser
+// cannot paint even a 2D context, signposts still work on a neutral background.
+export function paperMap(raw,locked,show){
+  const world=mapWorld(raw);
+  show('区域地图','<div class="chart"><canvas width="384" height="208" aria-hidden="true"></canvas>'+
+    signs(world,true,locked)+'</div><p>'+(locked?'现在只能看看地图。':'选一个路标，目的地就会写进对话框。按发送才动身。')+
+    ' 问号标着还没走过的地方。</p>','wide');
+  const canvas=document.querySelector('.chart canvas');
+  try{paintAtlas(canvas.getContext('2d'),world);}catch{canvas.hidden=true;}
+}
+
+// The main road can pass the turnoff for a town without entering it.
 // The only authoritative duration is the route offered by the referee.
 export function journey(state,index){
   const current=origin(state);
@@ -31,7 +64,7 @@ export function journey(state,index){
   if(c.deadline&&c.dueAt<=eta&&c.dueAt>c.now)events.push('途中将到先机期限');
   if(c.meeting?.status==='pending'&&c.meeting.at<=eta)events.push('途中有约定提醒');
   const title=name(state,index);
-  return {title,path,minutes,key:trip?.key,eta:stamp(eta),events,here:index===current,
+  return {title,path,explored:mapWorld(state.world).explored.includes(index),minutes,key:trip?.key,eta:stamp(eta),events,here:index===current,
     archived:state.expedition.archives.some(a=>a.location===title),station:c.station.startsWith(title+' · ')};
 }
 
@@ -56,7 +89,7 @@ function draw(scene,state,still,refresh,select,selected){
   const key='district-atlas';
   if(scene.textures.exists(key))scene.textures.remove(key);
   const tex=scene.textures.createCanvas(key,384,208);
-  paintAtlas(tex.context,state.world);
+  paintAtlas(tex.context,mapWorld(state.world));
   tex.refresh();
   scene.add.image(0,0,key).setOrigin(0);
   paintWeather(scene,state.world,still);
@@ -71,33 +104,35 @@ function draw(scene,state,still,refresh,select,selected){
   for(const [x,y,width,height,c] of blocks)traveler.add(scene.add.rectangle(x,y,width,height,c));
   hubs.forEach(([, ,x,y],i)=>scene.add.zone(x,y-15,54,44).setInteractive({useHandCursor:true})
     .on('pointerdown',()=>select(i)));
+  const light=scene.add.circle(0,0,2,0xfffbd5).setVisible(false);
   let token;
   function preview(index){
     const plan=journey(state,index);
-    token?.stop();token=null;
+    token?.stop();token=null;light.setVisible(false);
     path.clear();
     if(plan.path.length===1){refresh();return;}
-    const points=plan.path.map(position);
+    const points=atlasPath(plan.path,state.world);
     const arc=new Phaser.Curves.Path(points[0].x,points[0].y);
     for(const point of points.slice(1))arc.lineTo(point.x,point.y);
     const end=points.at(-1);
-    path.lineStyle(3,0x30232a,.75);arc.draw(path);
-    path.lineStyle(1,0xffd780,1);arc.draw(path);
-    path.fillStyle(0xffefac,1);
-    const n=Math.floor(arc.getLength()/7);
-    for(let i=1;i<n;i++){const p=arc.getPoint(i/n);path.fillRect(Math.round(p.x)-1,Math.round(p.y)-1,2,2);}
-    path.lineStyle(1,0xffda80);path.strokeEllipse(end.x,end.y,24,9);
+    // Stamp a dotted itinerary along the real switchbacks. The moving
+    // light is a route suggestion and never alters the map or the hero.
+    const length=arc.getLength(),n=Math.ceil(length/5);
+    for(let i=1;i<n;i++){
+      const p=arc.getPoint(i/n),x=Math.round(p.x),y=Math.round(p.y);
+      if(plan.explored||i%2){
+        path.fillStyle(0x402627,.86);path.fillCircle(x,y,1.6);
+        path.fillStyle(0xffe49b,1);path.fillCircle(x,y,1.05);
+      }
+    }
+    path.lineStyle(1,0xffda80);path.strokeEllipse(end.x,end.y,21,8);
     if(!still){
       const guide={progress:0};
-      token=scene.tweens.add({targets:guide,progress:1,duration:1800,repeat:-1,repeatDelay:400,
+      light.setVisible(true).setPosition(start.x,start.y);
+      token=scene.tweens.add({targets:guide,progress:1,duration:Math.max(1550,length*13),repeat:-1,repeatDelay:520,
         onUpdate:()=>{
           const p=arc.getPoint(guide.progress);
-          if(!p)return;
-          path.clear();
-          path.lineStyle(3,0x30232a,.75);arc.draw(path);
-          path.lineStyle(1,0xffd780,1);arc.draw(path);
-          path.strokeEllipse(end.x,end.y,24,9);
-          path.fillStyle(0xfff7ba,1);path.fillCircle(Math.round(p.x),Math.round(p.y),2);
+          if(p)light.setPosition(Math.round(p.x),Math.round(p.y));
         }});
     }
     refresh();
@@ -110,10 +145,9 @@ function draw(scene,state,still,refresh,select,selected){
 export function openAtlas(state,{show,travel,compose,fallback}){
   if(!state||origin(state)<0||!engineReady())return fallback();
   let index=origin(state),preview;
-  const keys=hubs.map((h,i)=>'<button data-atlas-stop="'+i+'" class="stop'+(i===index?' homeStop':'')+
-    '" style="left:'+h[2]/384*100+'%;top:'+h[3]/208*100+'%">'+(i===index?'◆ ':'')+name(state,i)+'</button>').join('');
+  const world=mapWorld(state.world),keys=signs(world);
   show(state.world.climate+' · 区域地图',
-    '<div class="mapKey"><span>◆ 当前位置</span><span id="routeTime"></span></div>'+
+    '<div class="mapKey"><span>◆ 你在这里　·　已到访 '+world.explored.length+' / 4</span><span id="routeTime"></span></div>'+
     '<div id="atlas">'+keys+'</div><div class="routeCard"><div aria-live="polite"><h3 id="routeTitle"></h3>'+
     '<p id="routeDetail"></p></div><div class="routeButtons"><button id="atlasCompose" class="plain">写入对话</button>'+
     '<button id="atlasGo" class="primary">确认出发</button></div></div><p class="mapNote" id="routeNote"></p>','wide atlasPanel');
@@ -125,13 +159,13 @@ export function openAtlas(state,{show,travel,compose,fallback}){
     if(!plan)return;
     index=i;
     for(const b of map.querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.atlasStop)===i));
-    get('routeTitle').textContent=plan.title+(plan.here?' · 你在这里':'')+(plan.station?' · 信桌':'')+(plan.archived?' · 已勘记':'');
+    get('routeTitle').textContent=plan.title+(plan.here?' · 你在这里':plan.explored?' · 走过的路':' · 尚未到访')+(plan.explored&&plan.station?' · 信桌':'')+(plan.explored&&plan.archived?' · 已勘记':'');
     get('routeDetail').textContent=plan.key?'步行 '+plan.minutes+' 分钟　抵达 '+plan.eta:
-      state.combat||state.defeated?'当前仅可查看地图。':'点选地标，预览行程。';
+      state.combat||state.defeated?'当前仅可查看地图。':'点一处路标，看看走到那里要多久。';
     go.disabled=type.disabled=!plan.key;
     const note=get('routeNote');
     note.classList.toggle('warning',!!plan.events.length);
-    note.textContent=plan.events.length?plan.events.join(' · '):'预览不消耗时间。确认出发直接赶路，写入对话可补充意图。';
+    note.textContent=plan.events.length?plan.events.join(' · '):plan.here&&world.explored.length<4?'雾里只认得路标。亲自走一趟，就能把那片地形记在图上。':plan.here?'四处地标都已经走过。':'想沿途做点别的？点「写入对话」，补好打算再出发。';
     preview?.(i);
   }
   for(const b of map.querySelectorAll('button'))b.onclick=()=>select(Number(b.dataset.atlasStop));

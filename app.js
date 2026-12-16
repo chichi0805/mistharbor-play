@@ -1,6 +1,7 @@
 import {setupDesk,overview} from './desk.js';
 import {storyHighlighter} from './story-terms.js';
-import {openAtlas} from './atlas.js';
+import {openAtlas,paperMap} from './atlas.js';
+import {adorn} from './frames.js';
 import {leaveMap} from './runtime.js';
 import {agendaPage,turnClock,waitPreview} from './agenda.js';
 import {setSky} from './sky.js';
@@ -21,7 +22,7 @@ const kinds = { check:'search', narrate:'chat', engage:'swords', attack:'swords'
   parley:'chat', flee:'flee', potion:'potion', rest:'camp', stunt:'bolt', terrain:'compass', observe:'search' };
 const combatLabels = { attack:'攻击', guard:'防御', stunt:'战技', observe:'观察', terrain:'借势', potion:'药水', parley:'交涉', flee:'撤离' };
 const statNames = { str:'力量', dex:'敏捷', con:'体质', int:'智力', wis:'感知', cha:'魅力' };
-const mapNodes = [['守雾灯塔',18,40.4], ['沉钟码头',43.5,66.5], ['盐灯街',73.75,56.5], ['旧钟楼',64.25,20.4]];
+const mapNodes=['沉钟码头','盐灯街','旧钟楼','守雾灯塔'];
 const desertNames = { '沉钟码头':'流沙驿站', '盐灯街':'赤陶集市', '旧钟楼':'日轮神殿', '守雾灯塔':'烽火台' };
 const scenes = { '沉钟码头':'harbor', '盐灯街':'street', '旧钟楼':'tower', '守雾灯塔':'beacon' };
 const dimensions = { origins:'出生地', backgrounds:'经历', hooks:'主线', twists:'暗线' };
@@ -80,16 +81,18 @@ function preview() {
     hero: { ...hero, stats }, chapter: story.title,
     derived: { ac: hero.ac + bonus('护甲'), initiative: modifier(stats.dex) + bonus('先攻') },
     scene: { district: origin?.district || '雾港', place: origin?.name || '随机出生地', time: startTime,
-      weather: weather === '随机' ? '随机天气' : weather, objective: '选择开局，开始冒险' },
+      weather: weather === '随机' ? '随机天气' : weather, objective: '选一段身世，或直接上路' },
   };
 }
 function welcome() {
   const hook = selected('hooks');
+  const first=hook?.name==='空船归港'&&hook.detail==='失踪七日的白鸥号空船回港。守灯人急着寻回一只黄铜名牌盒，船底却有一团潮影逆流而行。';
+  const opening=first?'“先别敲报平安的钟。”守灯人把湿透的点名册递了过来。“白鸥号是回来了。你看甲板上，有人吗？”':
+    hook?.detail||'城里有几件事，谁也说不清原委。挑一件听听，或许跟你认识的人有关。';
   story.innerHTML = '<div class="welcome line"><div class="face">'+icon('gm',28)+'</div><div class="voice">'+
-    '<h3>开局引子<small>'+combinationCount()+' 种组合</small></h3><h2>'+html(hook?.name || '雾港奇遇')+'</h2>'+
-    '<p>'+html(hook?.detail || '开团时由主持人根据你的来历与选择即兴展开。')+'</p>'+
-    '<p class="guide">'+(pages ? '可从本地序幕直接试战。自由探索与对话需连接自己的本机助手。' :
-      '通过对话探索，遭遇敌人时轮流行动。选择开局后，主持人将即兴讲述第一幕。')+'</p></div></div>';
+    '<h3 title="可选 '+combinationCount()+' 种开局组合">故事从这里说起</h3><h2>'+html(hook?.name || '雾港奇遇')+'</h2>'+
+    '<p>'+html(opening)+'</p>'+
+    '<p class="guide">想自己挑身世、换个故事？选「开启冒险」。想先走走，或找人过两招，点「本地序幕」就能上路。</p></div></div>';
   $('#choices').innerHTML = button('new','开启冒险','spark','gold') + button('localStart','本地序幕','swords')+link('studio','调整开局','feather') +
     button('help','玩法说明','book');
 }
@@ -133,6 +136,12 @@ function preface(){
   const book=state.preface;
   return book?'<section class="proseIntro"><h4>'+html(book.title)+'</h4>'+book.paragraphs.map(p=>'<p>'+highlight(p,1)+'</p>').join('')+'</section>':'';
 }
+function speech(turn,number,log=false){
+  if(!turn.speech)return '';
+  const who=turn.speaker||'陌生人';
+  return '<blockquote class="'+(log?'dialogueEcho':'speech')+'">'+speakerImage(who,state.prologue?.contact)+
+    '<div><b>'+html(who)+'</b>“'+highlight(turn.speech.replace(/^[“「]|[”」]$/g,''),number)+'”</div></blockquote>';
+}
 function entry(turn, latest, index) {
   const acquired=state.storyItems.filter(i=>i.turn===index+1||i.deliveredTurn===index+1);
   const link=acquired.length?'<button class="receiptLink" data-tab="story">'+icon('bag',16)+
@@ -141,8 +150,7 @@ function entry(turn, latest, index) {
     '<div class="line"><div class="face">'+icon('gm',28)+'</div><div class="voice"><h3>'+(({combat:'战斗记录',field:'行旅手记',intro:'本地序幕',life:'日常'})[turn.source]||'地下城主')+
     diceLines(turn.events,index)+(latest ? '<span class="status">'+(state.defeated ? '已结束' : state.combat ? '你的回合' : '探索中')+'</span>' : '')+
     '</h3>'+(index===0?preface():'')+'<p class="sceneText">'+highlight(turn.narration,index+1)+'</p>'+
-    (turn.speech ? '<blockquote class="speech">'+speakerImage(turn.speaker,state.prologue?.contact)+'<div>'+(turn.speaker ? '<b>'+html(turn.speaker)+'</b>' : '')+
-      '“'+highlight(turn.speech.replace(/^[“「]|[”」]$/g,''),index+1)+'”</div></blockquote>' : '')+link+turnClock(turn,html)+'</div></div></article>';
+    speech(turn,index+1)+link+turnClock(turn,html)+'</div></div></article>';
 }
 const readingNext=$('.readingNext');
 function readingHint(){
@@ -232,6 +240,7 @@ function render() {
   setScore(state||previewScene());
   const landscape=state||previewScene();
   setSky(landscape.world);
+  adorn(state?.preface?.title??state?.prologue?.event??selected('hooks')?.name,landscape.world.climate);
   overview(landscape.world,!!state);
   $('.scene').style.backgroundImage = 'url("'+backdrop()+'")';
   try {
@@ -276,7 +285,7 @@ function render() {
   story.innerHTML=(offset?'<button class="earlier" data-cmd="journal">冒险日志中另有 '+offset+' 条记录</button>':'')+
     history.slice(offset).map((t,i) => entry(t,i+offset===history.length-1,i+offset)).join('');
   scrollLatest();
-  input.placeholder = combat ? '描述战术、交涉，或直接选择行动…' : '描述你的行动，或说出你想说的话…';
+  input.placeholder = combat ? '描述战术、交涉，或直接选择行动…' : '你打算怎么做？也可以直接开口说话…';
   if (defeated) {
     $('#choices').innerHTML = button('undo','回退上一步','undo','plain',!undo)+button('new','另开新团','spark','gold');
   } else {
@@ -532,7 +541,7 @@ function journal() {
         (w.leads>=3 && w.trust>=1 && !state.combat && !state.defeated && !pending ? button('proof','提交证据','scroll') : ''))) : '')+
     details('已知线索',clues.map(t=>'<p>'+icon('spark',15)+' '+highlight(t.clue)+'</p>').join('') || '探索时发现的线索会记录在这里。')+
     details('旅途记录',[...state.history].reverse().map((t,i)=>'<details><summary>'+html(t.input||'序章 · '+t.place)+
-      '</summary><p>'+highlight(t.narration,state.history.length-i)+'</p>'+(t.speech ? '<p>'+html(t.speaker)+' “'+highlight(t.speech,state.history.length-i)+'”</p>' : '')+
+      '</summary><p>'+highlight(t.narration,state.history.length-i)+'</p>'+speech(t,state.history.length-i,true)+
       (t.events.length ? '<p class="muted">'+html(resultSummary(t.events))+'</p>' : '')+'</details>').join(''))+
     '<div class="buttonRow">'+button('rules','详细战斗日志','dice')+button('download','导出文字记录','download')+'</div>');
 }
@@ -553,14 +562,7 @@ function map(){
   });
 }
 function chart() {
-  const disabled = !state || state.combat || state.defeated || pending;
-  const desertPath = '<svg class="route" viewBox="0 0 800 460" aria-hidden="true"><path d="M144 186Q232 210 348 306T590 260Q532 210 514 94" stroke="#ffdeb0" stroke-width="3" stroke-dasharray="8 7" fill="none"/></svg>';
-  show((desert() ? '沙漠边城' : '雾港')+' · 区域地图','<div class="chart'+(desert()?' desert':'')+'">'+(desert()?desertPath:'')+mapNodes.map(([name,x,y],i)=>{
-    const active = name===state?.scene.district;
-    return '<button data-dest="'+i+'" style="left:'+x+'%;top:'+y+'%" '+(active ? 'class="here"' : '')+
-      (disabled || active ? ' disabled' : '')+'>'+(active ? icon('pin',14) : '')+locationName(name)+'</button>';
-  }).join('')+'</div><p>'+(state ? '当前位置　'+html(state.scene.place)+'　' : '')+
-    (disabled ? '探索时可以前往其他区域。' : '选择地标可将路线填入对话框，发送后行动。')+'</p>','wide');
+  paperMap(state?.world??previewScene().world,!state||state.combat||state.defeated||pending,show);
 }
 function panorama() {
   show(desert() ? '沙漠边城' : state?.scene.district || '雾港全景',
@@ -626,14 +628,14 @@ function settings() {
 }
 function help() {
   show('玩法说明',
-    details('阅读与导航','<p>顶栏右侧的箭头可隐藏导航，点屏幕顶端的箭头恢复。场景右侧的“阅读”能收起画面，点“场景”展开。在设置中调整剧情字号。小地图上的光标是你的位置，点击可查看路线。</p><p>对话中，人物用青色、地点用浅蓝、物件用金色，线索以底纹提示。着色不代表已经查证。</p>')+
-    details('自由探索','<p>输入动作或台词，按 Enter 发送，Shift + Enter 换行。点建议会直接行动，点地图地标可先填写路线。</p>'+
+    details('阅读与导航','<p>想安静看一会儿？双击场景，或双击全屏旁的眼睛，收起顶栏和显示工具。再双击场景就能唤回。键盘也可以按 F2。想多看几行字，点「阅读」。字号在设置里。小地图上的光点是你的位置。雾里的路标只指明方向，得亲自去一趟，才能看清那里的地形。</p><p>对话中，人物用青色、地点用浅蓝、物件用金色，线索以底纹提示。着色不代表已经查证。</p>')+
+    details('自由探索','<p>试试直接写“我先不进门，贴着墙听一听”，或问一句“你认得这东西吗？”按 Enter 发送，Shift + Enter 换行。点建议会立刻行动。</p>'+
       '<p>明确要求掷骰可输入 <code>/检定 感知 聆听木板下的动静</code>。只想说话可输入 <code>/对话</code> 加内容。自由掷骰不影响团档。</p>')+
     details('按自己的节奏行动','<p>说“明天再说”会留下明早九点的提醒。可以继续闲逛、喝茶、做短工，或自己决定“睡到明早”。“拒绝委托”能离开原任务，输入“继续交谈”才会主动重提。日程可查时间、约定和外界消息。</p>')+
     details('时间、光源与情绪','<p>战斗外可用 <code>/等待</code> 推进时间，<code>/进入室内</code> 或 <code>/走到室外</code> 改变环境，<code>/平复</code> 或 <code>/怒吼</code> 调整情绪。</p>'+
       '<p>背包中可点燃或熄灭火把。室外暴雨会熄灭普通火把，魔法火把不受影响。点击角色卡旁的光照与情绪图标，查看气候、时间、职业、装备等因素对本次判定的影响。</p>')+
     details('环境互动','<p>室外可用 <code>/找背风处</code>、<code>/离开背风处</code>，有水时可 <code>/涉水</code>。在室内、背风处或有火源时 <code>/烘干衣物</code>。点角色卡的状态图标查看体感和路况。</p>')+
-    details('推进委托','<p>智力或感知检定成功、战斗胜利可以获得有效线索。魅力检定成功或交涉停战会提升信任。积累至少 3 条有效线索、1 点信任后，在战斗外输入 <code>/提交证据</code> 尝试完成委托。</p>')+
+    details('怎样让人相信你的话？','<p>找到证据，还得有人肯听。通过智力或感知检定、打赢一场战斗，都能添一条有效线索。用魅力说服对方，或谈妥停战，可以赢得信任。攒下 3 条有效线索和 1 点信任，等打斗平息后，输入 <code>/提交证据</code> 尝试完成委托。</p>')+
     details('回合战斗','<p>输入 <code>/迎战</code> 遭遇当地敌人。先攻决定行动顺序，敌人自动行动，每次停在你的回合。</p>'+
       '<p>迎战、交锋和离场全部本地结算。观察赢得下一轮机会，每战可用一次 <code>/借势</code>。点击预兆查看战况。Alt + 1 至 8 依次对应战斗按钮。输入 <code>/战技 力量 推翻木箱</code> 可指定战技属性。无法识别的动作不会消耗回合。</p>')+
     details('检定','<p>规则系统掷骰并完成结算，主持人根据结果推演剧情。点击状态栏的书本图标可查看详细战斗日志。</p>')+
@@ -1067,7 +1069,7 @@ document.addEventListener('click',event=>{
   }
   if (el.dataset.dest) {
     modal.close();
-    input.value='我想前往'+locationName(mapNodes[Number(el.dataset.dest)][0])+'。';
+    input.value='我想前往'+locationName(mapNodes[Number(el.dataset.dest)])+'。';
     input.focus(); resize();
   }
 });

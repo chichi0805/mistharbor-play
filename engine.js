@@ -1,4 +1,5 @@
 import { advance, instructions, InputError, playerView } from './engine/harness.js';
+import { exploredLandmarks } from './engine/world.js';
 import { defaults } from './engine/project.js';
 import { slots, rarities } from './engine/equipment.js';
 import { traits } from './engine/effects.js';
@@ -26,6 +27,7 @@ function decode(raw) {
         !state.memory || !Array.isArray(state.history) || !state.history.length || !Array.isArray(state.choices)) {
       throw failure(409, damaged);
     }
+    state.world.explored = exploredLandmarks(state);
     playerView(state);
   }
   return game;

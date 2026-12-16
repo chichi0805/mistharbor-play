@@ -2,8 +2,10 @@ import {initPhysics,advancePhysics,physicsEvents,weatherTransition} from './phys
 import { illumination, timeOfDay } from './effects.js';
 
 const desert = {沉钟码头:'流沙驿站',盐灯街:'赤陶集市',旧钟楼:'日轮神殿',守雾灯塔:'烽火台'};
+// Stable route indices shared by expedition offers, travel and saved exploration.
+export const districts = Object.freeze(Object.keys(desert));
 export const locationOf = w => w.climate==='沙漠边城' ? desert[w.district] : w.district;
-export const regionOf = name => Object.keys(desert).find(k=>desert[k]===name) || name;
+export const regionOf = name => districts.find(k=>desert[k]===name) || name;
 const clamp = (n,min,max)=>Math.min(max,Math.max(min,n));
 const quest = w => w.resolved?'委托已完成':w.leads>=3&&w.trust>=1?'可提交证据':w.leads>=2?'核验证词':'追查线索';
 

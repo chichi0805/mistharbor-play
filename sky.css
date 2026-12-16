@@ -37,28 +37,73 @@ body[data-sky] > header {
 }
 body[data-sky] nav :is(a,button):not(:hover,[aria-current]),
 body[data-sky] #saved { color:#c2cbcf }
-body[data-sky] .table,
-body[data-sky] .sheet {
-  background:linear-gradient(133deg,
-    color-mix(in srgb,var(--sky-panel) 92%,transparent) 17%,
-    color-mix(in srgb,var(--sky-panel) 96%,transparent) 45%,
-    color-mix(in srgb,var(--sky-panel) 82%,transparent) 100%);
-  border-color:color-mix(in srgb,var(--sky-trim) 74%,var(--sky-panel));
-  box-shadow:0 8px 32px #0608124d,0 1px 0 #ffffff0d inset;
+/* The weather canvas is behind both panes. Keep text, portraits and the
+   foreground scene sharp. Each edge reflects the current story's metal. */
+body[data-sky] {
+  --glass-alpha:47%;
+  --glass-shadow:65%;
+  --edge-light:color-mix(in srgb,var(--metal,#ddc69a) 51%,transparent);
+  --sky-card:color-mix(in srgb,var(--sky-trim) 19%,#0a142443);
 }
-body[data-sky] .objective:not(:hover) {
-  background:linear-gradient(108deg,color-mix(in srgb,#806030 14%,var(--sky-panel)),color-mix(in srgb,var(--sky-panel) 77%,transparent));
-  border-color:color-mix(in srgb,#b48a49 30%,var(--line));
+body[data-sky=day]{--glass-alpha:56%;--glass-shadow:72%}
+body[data-sky] :is(.sheet,.table,.objective){
+  background:
+    linear-gradient(118deg,#efffff12,transparent 20%,transparent 64%,#e4fbff06 67%,transparent 71%),
+    radial-gradient(ellipse at top left,color-mix(in srgb,var(--sky-tint) 13%,transparent),transparent 68%),
+    linear-gradient(152deg,color-mix(in srgb,var(--sky-panel) var(--glass-alpha),transparent),
+      color-mix(in srgb,var(--sky-deep) var(--glass-shadow),transparent));
+  -webkit-backdrop-filter:blur(5px) saturate(127%);
+  backdrop-filter:blur(5px) saturate(127%);
+  border-color:var(--edge-light);
+  box-shadow:inset 0 1px 0 #ffffff38,inset 1px 0 0 #eefcff1a,
+    inset 0 -1px 0 #080e19b0,inset 0 0 35px #0a142232,0 12px 26px #03091945;
 }
+body[data-sky] .sheet{position:relative;--glass-alpha:37%;--glass-shadow:57%;text-shadow:0 1px 4px #0009}
+body[data-sky=day] .sheet{--glass-alpha:46%;--glass-shadow:64%}
+body[data-sky] .objective:hover{border-color:var(--metal)}
+body[data-sky] .objective{--glass-alpha:61%;--glass-shadow:58%}
 body[data-sky] .stat,
 body[data-sky] .tools button:not(:hover),
 body[data-sky] .suggestion:not(:hover),
 body[data-sky] .events:not(:hover) {
   background-color:var(--sky-card);
-  border-color:var(--line);
+  border-color:#cbe3ef33;
+  box-shadow:0 1px 0 #ffffff0a inset;
 }
-body[data-sky] #compose { background-color:var(--sky-deep) }
-body[data-sky] #compose:not(:focus-within) { border-color:var(--sky-trim) }
+body[data-sky] #compose{background-color:color-mix(in srgb,var(--sky-deep) 59%,transparent)}
+body[data-sky] #compose:not(:focus-within){border-color:#c7deec60}
+body[data-sky] #story{text-shadow:0 1px 3px #08121aba}
+body[data-sky] #console{background:linear-gradient(100deg,#07132267,#040c1a42);border-color:#cfebf633}
+.inlay{position:absolute;inset:0;z-index:2;pointer-events:none;user-select:none;overflow:hidden;border-radius:inherit}
+.inlay svg{position:absolute;filter:drop-shadow(0 1px 1px #050c19e6)}
+.inlay .corner{width:clamp(52px,4.8vw,84px);aspect-ratio:1}
+.inlay .c0{top:0;left:0}
+.inlay .c1{top:0;right:0;transform:scaleX(-1)}
+.inlay .c2{bottom:0;left:0;transform:scaleY(-1)}
+.inlay .c3{bottom:0;right:0;transform:scale(-1)}
+.inlay .crest{top:-1px;width:clamp(86px,7.4vw,126px);left:50%;transform:translateX(-50%)}
+.sheet .corner{width:42px}
+.table .c1{width:44px}
+.table :is(.c2,.c3){width:38px}
+.reader .table .c0{width:41px}
+@media(max-width:1050px),(max-height:640px){
+  .inlay .crest{display:none}
+  .inlay .corner{width:34px}
+}
+@media(max-width:850px){
+  aside .inlay{display:none}
+  body[data-sky] main>aside{background:linear-gradient(95deg,#0815257d,#0c1b29a3);backdrop-filter:blur(6px)}
+  .table .inlay .corner{width:28px}
+  .table .inlay :is(.c2,.c3){width:23px}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  body[data-sky] :is(.sheet,.table,.objective){--glass-alpha:82%;--glass-shadow:89%}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  body[data-sky] main :is(.sheet,.table,.objective),body[data-sky] main>aside{
+    background:var(--sky-panel);backdrop-filter:none;-webkit-backdrop-filter:none
+  }
+}
 @media(max-width:690px) {
   body[data-sky] > header {
     background:radial-gradient(ellipse var(--sky-clear,53px) 41px at var(--sky-x,60%) var(--sky-y,26px),

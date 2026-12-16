@@ -204,12 +204,8 @@ dialog.view{width:min(1600px,96vw)}
 .topic p svg{color:#c4a376}
 summary{cursor:pointer;color:#e2d6c4;padding:7px 0}
 details{border-bottom:1px solid #3c474c;padding:6px 0}
-.chart{position:relative;aspect-ratio:800/460;background:url('./art/chart.svg') center/100% 100%;border-radius:8px;box-shadow:0 0 0 1px #9679516e;margin-bottom:14px}
-.chart button{position:absolute;transform:translate(-50%,-50%);border:1px solid #b49868;border-radius:6px;box-shadow:0 1px 6px #0008;background:#172128;color:#ecd7aa;height:36px;min-width:94px;font-size:14px;gap:3px;white-space:nowrap}
-.chart button:hover,.chart .here{background:#e6c98e;color:#192329}
-.chart .here{opacity:1}
-.chart.desert{background:linear-gradient(#291f1755,#221b1699),url('./art/desert.png') center/cover}
-.chart .route{position:absolute;inset:0;width:100%;height:100%}
+.chart{position:relative;aspect-ratio:384/208;background:linear-gradient(35deg,#223449,#131f2b);border-radius:8px;overflow:hidden;margin-bottom:14px}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
 .mini{display:flex;gap:20px;align-items:center}
 .mini img{width:74px;border-radius:8px}
 .statGrid,.diceRow{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:20px 0}
@@ -443,7 +439,7 @@ dialog.kit{width:min(806px,95vw)}
   .modalHeader{padding:12px 14px 12px 18px}
   #modalBody{padding:18px;font-size:14px}
   .wide #modalBody{padding:9px}
-  .chart button{font-size:12px;min-width:65px;height:27px}
+
   .table:has(.welcome) .scene{height:34%}
   .titleBlock .location{flex-wrap:nowrap;max-width:calc(100vw - 90px);letter-spacing:0}
 
@@ -699,9 +695,14 @@ dialog.kit{width:min(1060px,96vw)}
 .worldCanvas,.routeCanvas{position:absolute!important;inset:0;width:100%!important;height:100%!important;image-rendering:pixelated;display:block}
 .worldCanvas{z-index:-2;pointer-events:none}
 #atlas{user-select:none;position:relative;isolation:isolate;aspect-ratio:384/208;overflow:hidden;background:#172f36;border:1px solid #917959;border-radius:10px}
-#atlas .stop{position:absolute;transform:translate(-50%,4px);z-index:1;border:1px solid #b89865;color:#ffeec9;background:#101e25ed;border-radius:5px;font-size:14px;font-weight:600;padding:5px 10px;min-height:28px;box-shadow:0 2px 5px #0007;white-space:nowrap}
-#atlas .homeStop{color:#91efda;border-color:#78c5b3}
+:is(.chart,#atlas) .stop{position:absolute;transform:translate(-50%,4px);z-index:1;border:1px solid #b89865;color:#ffeec9;background:#101e25ed;border-radius:5px;font-size:14px;font-weight:600;padding:5px 10px;min-height:28px;box-shadow:0 2px 5px #0007;white-space:nowrap}
+:is(.chart,#atlas) .veiled:not([aria-pressed=true]){border:1px dashed #aec7db80;color:#d9e3eb;background:#162435bc;font-weight:500;gap:6px}
+.stop.veiled span{color:#facb7b;font:600 15px/1 var(--serif)}
+.chart .stop:enabled:hover{border-color:#ffc879}
+.chart .homeStop{opacity:1}
+:is(.chart,#atlas) .homeStop{color:#91efda;border-color:#78c5b3}
 #atlas .stop:hover,#atlas .stop:focus-visible,#atlas .stop[aria-pressed=true]{background:#ffe2a4;color:#222b30;border-color:#ffeab9}
+#atlas .stop[aria-pressed=true] span{color:#202e37}
 #atlas .homeStop[aria-pressed=true]{background:#8dd4bb;border-color:#abf5dd}
 .mapKey,.routeCard,.routeButtons{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .mapKey{font-size:13px;color:#95cbbd;margin:0 0 10px}
@@ -717,7 +718,7 @@ dialog.kit{width:min(1060px,96vw)}
 .atlasPanel #modalBody .mapNote.warning{color:#f5c285}
 @media(max-width:640px){
   .atlasPanel #modalBody{padding:12px}
-  #atlas .stop{font-size:12px;padding:3px 5px;min-height:24px}
+  :is(.chart,#atlas) .stop{font-size:12px;padding:3px 5px;min-height:24px}
   .routeCard{display:grid;gap:12px}
   .routeButtons button{font-size:14px;flex:1;padding:9px 8px}
   .mapKey{font-size:12px}
