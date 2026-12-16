@@ -67,6 +67,7 @@ export function createEngine({ model, storage = browserStorage(), locks = global
     if (!['start','undo','say','choice','quick','equip','equipment'].includes(data?.type)) {
       throw failure(400, '未知操作。');
     }
+    if (data.type==='start' && data.version!==undefined && data.version!==1)throw failure(409,'开局版本已更新，请刷新页面。');
     if (data.revision !== (current?.revision ?? null)) throw failure(409, conflict);
     if (data.type === 'undo' && !previous) throw failure(400, '没有可以回退的行动。');
     if (data.type !== 'start' && !current) throw failure(400, '请先开启冒险。');

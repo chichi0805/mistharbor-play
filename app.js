@@ -1,3 +1,6 @@
+import { setupGuide, bindGuide, guideData } from './guide.js';
+import { createSoundscape } from './soundscape.js';
+import { heroIndex,paintHero,mountPortraits,speakerImage } from './faces.js';
 import { icon } from './icons.js';
 import { paintScene, mountPanorama } from './pixel.js';
 
@@ -30,7 +33,7 @@ function timeLabel(world) {
 }
 const sign = number => (number >= 0 ? '+' : '−') + Math.abs(number);
 const modifier = score => Math.floor((score - 10) / 2);
-let state, project, undo = false, pending, auth, retry, audioContext;
+let state, project, undo = false, pending, auth, retry;
 const pages = document.body.hasAttribute('data-pages');
 let connecting = false;
 let rolls = [];
@@ -46,7 +49,7 @@ function link(path, text, glyph) {
   return '<a href="./'+path+'" class="plain">'+icon(glyph,18)+html(text)+'</a>';
 }
 function selected(key) {
-  return project?.config[key].find(item => item.id === project.config.start[key]);
+  return project?.config[key].find(item => item.id === (guidePreview?.[key]??project.config.start[key]));
 }
 function combinationCount() {
   return Object.keys(dimensions).reduce((count,key) => count * project.config[key].length,1).toLocaleString('zh-CN');
@@ -105,7 +108,7 @@ function resultSummary(events) {
     } else if (event.endsWith('· 未命中')) fragments.push(event.includes('· 你攻击') ? '你未命中' : '对手未命中');
     if (healed) fragments.push('恢复 '+healed[1]+' 点生命');
     if (event.startsWith('先攻')) fragments.push(event.includes('· 你先手') ? '你先手' : '对手先手');
-    if (/^(战利品|光源失效|光源耗尽|委托阶段) · /.test(event)) fragments.push(event.split(' · ').at(-1));
+    if (/^(战利品|光源失效|光源耗尽|委托阶段|开局事件) · /.test(event)) fragments.push(event.split(' · ').at(-1));
     if (event.includes('战斗胜利')) fragments.push('战斗胜利');
   }
   return fragments.join(' · ') || (events.some(event=>/\dd\d/.test(event)) ? '已掷骰' : '状态已更新');
@@ -122,8 +125,8 @@ function entry(turn, latest, index) {
     '<div class="line"><div class="face">'+icon('gm',28)+'</div><div class="voice"><h3>地下城主'+
     (latest ? '<span class="status">'+(state.defeated ? '已结束' : state.combat ? '你的回合' : '探索中')+'</span>' : '')+
     '</h3><p>'+html(turn.narration)+'</p>'+
-    (turn.speech ? '<blockquote>'+(turn.speaker ? '<b>'+html(turn.speaker)+'</b>' : '')+
-      '“'+html(turn.speech.replace(/^[“「]|[”」]$/g,''))+'”</blockquote>' : '')+'</div></div></article>';
+    (turn.speech ? '<blockquote class="speech">'+speakerImage(turn.speaker,state.prologue?.contact)+'<div>'+(turn.speaker ? '<b>'+html(turn.speaker)+'</b>' : '')+
+      '“'+html(turn.speech.replace(/^[“「]|[”」]$/g,''))+'”</div></blockquote>' : '')+'</div></div></article>';
 }
 function scrollLatest() {
   requestAnimationFrame(() => {
@@ -139,10 +142,11 @@ function render() {
   $('#choices').replaceChildren();
   $('[data-cmd="bag"]').disabled = $('[data-cmd="rest"]').disabled = !state;
   const { hero, history, combat, scene, defeated, chapter, derived, world } = state || preview();
+  paintHero(document.body,heroIndex(hero));
+  setScore(state||previewScene());
   $('.scene').style.backgroundImage = 'url("'+backdrop()+'")';
   try {
-    paintScene(state || {hero,scene,world:{climate:project.config.simulation.climate,
-      minutes:project.config.simulation.hour*60,weather:scene.weather}});
+    paintScene(state||previewScene());
   } catch (error) {
     console.warn('像素场景绘制失败，保留原画。',error);
   }
@@ -299,6 +303,7 @@ async function play(action, text='') {
     if (!auth?.ready) return models();
   }
   modal.close();
+  guidePreview=null;
   retry = null;
   pending = new AbortController();
   const revision = state?.revision ?? null;
@@ -317,12 +322,15 @@ async function play(action, text='') {
   $('#send').disabled = input.disabled = true;
   try {
     const data = await request('turn',{ ...action,revision },pending.signal,events => {
+        if(events.some(line=>/\dd\d/.test(line)))cue('roll');
         stage = events.some(event=>/\dd\d/.test(event)) ? '已掷骰，主持人正在推演后果' : '主持人正在推演';
         tick();
         story.lastElementChild.insertAdjacentHTML('beforeend',diceLines(events));
         scrollLatest();
       });
+    const soundEvent=turnSound(action,state,data.state);
     ({ state,undo } = data);
+    cue(soundEvent);
     if (!inventoryAction) input.value = '';
     resize();
     message();
@@ -378,12 +386,33 @@ function show(title,content,mode='') {
 function details(title,body) {
   return '<section class="topic"><h3>'+title+'</h3>'+body+'</section>';
 }
+function eventLog(){
+  const p=state.prologue;
+  if(!p)return '';
+  const labels={first:'调查现场',approach:'借助旧识'};
+  const options=Object.entries(labels).map(([k,label])=>{
+    const command=p[k];
+    const status=p.attempts[k]==='success'?'已查证':p.attempts[k]==='failure'?'可重试':'';
+    const text=command.replace(/^\/检定\s+\S+\s*/,'');
+    return '<div class="lead"><div><b>'+label+(status?' · '+status:'')+'</b><p>'+html(text)+'</p></div>'+
+      (!state.combat&&!pending&&!state.defeated&&!state.world.resolved&&status!=='已查证'?
+      '<button data-lead="'+k+'" class="plain">填入行动</button>':'')+'</div>';
+  }).join('');
+  return details(html(p.genre+' · '+p.event),'<p>'+html(p.stake)+'</p>'+
+    '<p class="muted">'+html(p.contact)+'　·　'+html(p.clue)+'</p><p>'+html(p.bond)+'</p>'+
+    '<div class="openingStatus">'+html(p.phase)+(p.phase==='追索中'?'　还剩 '+p.remaining+' 步':'')+
+    (p.route?'　·　'+html(p.route):'')+'</div>'+
+    (p.phase==='追索中'||p.phase==='错失先机'?'<p class="muted">'+
+      (p.secured?'已取得证据':'调查现场或取得线索')+'　·　'+(p.supported?'已争取支持':'联络旧识或赢得信任')+
+      '。'+(p.phase==='追索中'?'及时办妥两件事，战斗交涉会更容易。':'当前探索检定更难，办妥两项即可挽回。')+'</p>':'')+
+    options+(p.trail.length?'<details><summary>最近的关键选择</summary>'+p.trail.map(t=>'<p>第 '+t.step+' 步 · '+html(t.location)+'　'+html(t.action)+'</p>').join('')+'</details>':''));
+}
 function journal() {
   if (!state) return show('冒险日志','开团后将自动记录冒险。');
   const clues = state.history.filter(item=>item.clue);
   const w = state.world;
   show('冒险日志',
-    details('当前目标',html(state.scene.objective))+
+    details('当前目标',html(state.scene.objective))+eventLog()+
     (w.stage ? details('委托 · '+html(w.stage),'<p>有效线索 '+w.leads+'　信任 '+w.trust+'</p>'+
       (w.resolved ? '' : '<p class="muted">智力或感知检定成功、战斗胜利可获得有效线索。魅力检定成功或交涉停战会提升信任。至少 3 条有效线索与 1 点信任时可尝试 <code>/提交证据</code>。</p>'+
         (w.leads>=3 && w.trust>=1 && !state.combat && !state.defeated && !pending ? button('proof','提交证据','scroll') : ''))) : '')+
@@ -448,7 +477,7 @@ function character() {
   const origin = state ? state.origin : selected('origins')?.name || '随机';
   const past = state ? state.past : selected('backgrounds')?.name || '随机';
   show(state ? '角色卡' : '角色预览',
-    '<div class="mini"><img src="./art/ranger.png" alt="冒险者插画"><div><h3>'+html(h.name)+' · '+h.level+' 级</h3>'+
+    '<div class="mini"><span class="heroIcon" role="img" aria-label="冒险者像素头像"></span><div><h3>'+html(h.name)+' · '+h.level+' 级</h3>'+
     html(h.ancestry+' · '+h.role)+'<div class="muted">生命 '+h.hp+' / '+h.maxHp+'　护甲 '+d.ac+'</div></div></div>'+
     '<div class="statGrid">'+stats(h.stats)+'</div>'+
     details('角色来历','<p>出生地　'+html(origin)+'<br>经　历　'+html(past)+'</p>'+
@@ -462,14 +491,14 @@ function settings() {
   const session = details('剧情主持人','<p data-auth>'+html(auth?.message||'正在检查模型…')+'</p>'+
     '<p class="muted">开团、探索和战斗每次调用一次剧情模型。随请求发送设定、来历、行动、近期记录、线索与结算。掷骰、换装和回退由本地处理。</p>'+
     '<div class="buttonRow">'+link('models','模型接入','settings')+link('studio','工程工坊','feather')+'</div>');
-  show('冒险桌设置',session+
+  show('冒险桌设置',mixer()+session+
     details(pages?'浏览器存档':'本地存档',(pages ? '<p>进度只保存在当前设备的这个浏览器中。清除站点数据会移除存档。</p>' : '')+
     '<p class="muted">每次行动后自动保存。可回退最近一次操作，已使用的额度不会退回。</p>'+
     (!pages && state ? '<p>当前团使用工程 v'+state.projectVersion+'，新配置从下次开团生效。</p>' : '')+
     '<div class="buttonRow">'+button('undo','回退一步','undo','plain',!undo||pending)+button('new','新冒险','spark','plain',!!pending)+'</div>')+
     '<div class="buttonRow">'+button('help','玩法说明','book')+button('character','角色卡','scroll')+
     (state ? button('rules','详细战斗日志','swords') : '')+'</div>');
-  checkLogin();
+  syncSound();checkLogin();
 }
 function help() {
   show('玩法说明',
@@ -477,6 +506,7 @@ function help() {
       '<p>明确要求掷骰可输入 <code>/检定 感知 聆听木板下的动静</code>。只想说话可输入 <code>/对话</code> 加内容。自由掷骰不影响团档。</p>')+
     details('时间、光源与情绪','<p>战斗外可用 <code>/等待</code> 推进时间，<code>/进入室内</code> 或 <code>/走到室外</code> 改变环境，<code>/平复</code> 或 <code>/怒吼</code> 调整情绪。</p>'+
       '<p>背包中可点燃或熄灭火把。室外暴雨会熄灭普通火把，魔法火把不受影响。点击场景上的光照与情绪，查看气候、时间、职业、装备等因素对本次判定的影响。</p>')+
+    details('环境互动','<p>室外可用 <code>/找背风处</code>、<code>/离开背风处</code>，有水时可 <code>/涉水</code>。在室内、背风处或有火源时 <code>/烘干衣物</code>。点场景上的状态图标查看体感和路况。</p>')+
     details('推进委托','<p>智力或感知检定成功、战斗胜利可以获得有效线索。魅力检定成功或交涉停战会提升信任。积累至少 3 条有效线索、1 点信任后，在战斗外输入 <code>/提交证据</code> 尝试完成委托。</p>')+
     details('回合战斗','<p>输入 <code>/迎战</code> 遭遇当地敌人。先攻决定行动顺序，敌人自动行动，每次停在你的回合。</p>'+
       '<p>可选攻击、防御、战技、观察、药水、交涉或撤离。观察需要一回合。输入 <code>/战技 力量 推翻木箱</code> 可指定战技属性。无法识别的动作不会消耗回合。</p>')+
@@ -529,6 +559,8 @@ function conditionsList() {
     result.push({name,glyph,tone,meaning:glyph==='pressure' ? '敌方更具威胁' : info || meaning});
   }
   if (h.hp*4<=h.maxHp) add('重伤','heart',['重伤'],'剩余生命较少','bad');
+  if(w.physics?.sheltered)add('背风','shield',[],'风势减弱，便于整理衣物','good');
+  if(w.physics?.wetness>=45)add('湿透','rain',[],'潮湿与风会令身体更快失温','bad');
   if (w.mood && w.mood!=='沉着') add(w.mood,w.mood==='愤怒'?'anger':w.mood==='恐惧'?'heart':'star',[w.mood],'当前情绪');
   if (w.light && w.light!=='无') add(w.light,'fire',['魔法火光 · 破雾'],'提供明亮照明','good');
   else if (d.light==='明亮') add('明亮','sun',[],'视野清晰');
@@ -556,9 +588,19 @@ function statusPanel(index) {
   const rows = conditionsList();
   if (index>0) rows.unshift(...rows.splice(index,1));
   show('当前状态',environmentInfo(state.world,state.derived)+
+    terrainControls()+
     '<div class="statusDetails">'+rows.map(({glyph,tone,name,meaning})=>'<div><span class="badge '+tone+'">'+
       sigil(glyph)+'</span><div><b>'+html(name)+'</b><div class="muted">'+html(meaning)+'</div></div></div>').join('')+'</div>'+
     button('rules','详细战斗日志','book'));
+}
+function terrainControls(){
+  const p=state.world.physics;
+  if(!p)return '';
+  const actions=state.world.outdoors?[p.sheltered?'离开背风处':'找背风处','涉水','烘干衣物']:['烘干衣物','走到室外'];
+  const units=[Math.round(p.temperature)+' °C','湿度 '+Math.round(p.humidity)+'%', '风 '+p.wind.toFixed(1)+' m/s',
+    '外面积水 '+p.water.toFixed(1)+' mm','衣物潮湿 '+Math.round(p.wetness)+'%','疲劳 '+Math.round(p.fatigue)+'%'];
+  return details('体感与路况','<p>'+html(state.environmentNote)+'</p><p class="muted">'+units.join('　')+'</p>'+
+    (state.combat||state.defeated||pending?'':'<div class="buttonRow">'+actions.map(a=>'<button class="plain" data-world="'+a+'">'+a+'</button>').join('')+'</div>'));
 }
 function environmentInfo(w, d) {
   if (!w.climate) return '';
@@ -765,36 +807,90 @@ function dice() {
     '</div><p class="muted">自由掷骰不消耗额度，不影响剧情与规则检定。</p><p>'+rolls.slice(1,6).join('　')+'</p>');
 }
 function roll(sides) {
+  cue('roll');
   const n = new Uint32Array(1);
   do crypto.getRandomValues(n); while(n[0]>=Math.floor(2**32/sides)*sides);
   rolls.unshift('d'+sides+' → '+(n[0]%sides+1));
   rolls.length=Math.min(6,rolls.length);
   dice();
 }
-function toggleAudio() {
-  if (audioContext) {
-    audioContext.close(); audioContext=null;
-  } else {
-    // Filtered surf with two offset swells. All sound is synthesised on the device.
-    const c = audioContext = new AudioContext();
-    const buffer=c.createBuffer(1,c.sampleRate*6,c.sampleRate);
-    const wave=buffer.getChannelData(0);
-    for (let i=0; i<wave.length; i++) wave[i]=Math.random()*2-1;
-    for (const [hz,rate,volume] of [[330,.112,.2],[1150,.17,.045]]) {
-      const noise=c.createBufferSource(), filter=c.createBiquadFilter(), gain=c.createGain();
-      noise.buffer=buffer; noise.loop=true; filter.frequency.value=hz; gain.gain.value=volume;
-      const lfo=c.createOscillator(), depth=c.createGain();
-      lfo.frequency.value=rate; depth.gain.value=volume*.74;
-      lfo.connect(depth).connect(gain.gain); lfo.start();
-      noise.connect(filter).connect(gain).connect(c.destination); noise.start();
-    }
-    c.resume();
+const sound=createSoundscape();
+const audioPrefs='harbor-mix-1';
+const levels={music:.46,ambient:.55,effects:.6};
+try {
+  const prefs=JSON.parse(localStorage.getItem(audioPrefs)||'{}');
+  for(const key of Object.keys(levels))if(Number.isFinite(prefs[key]))levels[key]=Math.max(0,Math.min(1,prefs[key]));
+} catch {}
+sound.setLevels({...levels});
+let playing=false,changingAudio=false,guidePreview;
+function syncSound(){
+  for(const el of $$('[data-cmd="audio"]')){
+    const label=playing?'关闭配乐':'开启配乐';
+    el.innerHTML=icon(playing?'audio':'muted',18)+(el.id==='audio'?'':label);
+    el.setAttribute('aria-pressed',String(playing));
+    el.title=label+'与环境音 · '+sound.getTrack();
+    el.setAttribute('aria-label',el.title);
   }
-  const el=$('#audio');
-  el.innerHTML=icon(audioContext ? 'audio' : 'muted');
-  el.setAttribute('aria-pressed',String(!!audioContext));
-  el.title=audioContext ? '关闭环境音' : '开启环境音';
-  el.setAttribute('aria-label',el.title);
+  if($('#track'))$('#track').textContent=sound.getTrack();
+}
+function previewScene(){
+  const {hero,scene}=preview(),s=project.config.simulation;
+  return {hero,scene,world:{climate:s.climate,district:scene.district,outdoors:s.shelter!=='室内',
+    minutes:s.hour*60,light:s.light,weather:scene.weather}};
+}
+function setScore(scene){
+  sound.setScene(scene);
+  syncSound();
+}
+function cue(event){
+  if(playing)sound.cue(event);
+}
+async function toggleAudio(){
+  if(changingAudio)return;
+  changingAudio=true;
+  try{
+    if(playing){sound.disable();playing=false;}
+    else{await sound.enable();playing=true;}
+  }catch{
+    playing=false;
+    message('浏览器未能开启音频，请检查声音权限。');
+  }finally{changingAudio=false;syncSound();}
+}
+function mixer(){
+  const controls=Object.entries({music:'原创配乐',ambient:'环境音',effects:'动作音效'}).map(([key,title])=>
+    '<label class="mixRow"><span>'+title+'</span><input type="range" data-volume="'+key+
+      '" value="'+Math.round(levels[key]*100)+'" min="0" max="100" aria-label="'+title+'"><output>'+
+      Math.round(levels[key]*100)+'%</output></label>').join('');
+  return details('声音与配乐','<div class="between"><span id="track">'+html(sound.getTrack())+
+    '</span>'+button('audio',playing?'关闭配乐':'开启配乐',playing?'audio':'muted')+'</div>'+controls+
+    '<p class="muted">曲目跟随地点与战况切换。音量保存在本机，重新打开页面时默认静音。</p>');
+}
+modal.addEventListener('input',e=>{
+  const key=e.target.dataset.volume;
+  if(!Object.hasOwn(levels,key))return;
+  levels[key]=e.target.valueAsNumber/100;
+  e.target.nextElementSibling.textContent=e.target.value+'%';
+  sound.setLevels({...levels});
+  try{localStorage.setItem(audioPrefs,JSON.stringify(levels));}catch{}
+});
+modal.addEventListener('change',e=>{if(e.target.dataset.volume==='effects')cue('click');});
+modal.addEventListener('close',()=>{
+  if(!guidePreview||connecting||modal.open)return;
+  guidePreview=null;
+  if(!pending&&project){if(!state)render();else setScore(state);}
+});
+function previewGuide(choice){
+  guidePreview=choice;
+  if(!state)render();else setScore(previewScene());
+}
+function turnSound(action,prior,latest){
+  if(['equip','equipment'].includes(action.type))return 'equip';
+  if(action.type==='start')return 'start';
+  if(action.type==='undo')return 'click';
+  if(latest.defeated)return 'defeat';
+  if(latest.world.district!==prior?.world.district)return 'travel';
+  const outcome=latest.history.at(-1)?.outcome;
+  return ({success:'success',failure:'fail',engaged:'combat',hit:'hit',miss:'miss',victory:'victory',truce:'settle',rested:'heal',healed:'heal'})[outcome]||'settle';
 }
 async function newAdventure() {
   if (pending) return;
@@ -808,22 +904,10 @@ async function newAdventure() {
     if ($('#loadingProject')) $('#modalBody').innerHTML = '<p>无法读取当前开局，请稍后重试。</p>'+button('new','重新读取','undo');
     return;
   }
-  const { hero, story } = project.config;
-  show('开启新冒险',
-    '<div class="between"><h3>'+html(story.title)+'</h3><span class="muted">'+(pages?'浏览器版':'工程 v'+project.version)+'</span></div>'+
-    '<div class="premise">'+Object.entries(dimensions).map(([key,label])=>{
-      const entry = selected(key);
-      return '<div><small>'+label+'</small><b>'+html(entry?.name || '随机')+'</b>'+
-        (entry?.stat ? '<small>擅长'+statNames[entry.stat]+'</small>' : '')+'</div>';
-    }).join('')+'</div>'+
-    '<label class="randomize"><input type="checkbox" id="randomize">随机组合以上四项，共 '+combinationCount()+' 种</label>'+
-    '<label>角色名　<small class="muted">'+html(hero.level+' 级 · '+hero.ancestry+' · '+hero.role)+'</small>'+
-    '<input id="heroName" maxlength="24" value="'+html(hero.name)+'"></label>'+
-    '<label>补充来历 · 选填<textarea id="background" maxlength="180" rows="2" placeholder="你来此的理由，想见的人，或曾许下的承诺。"></textarea></label>'+
-    (state ? '<p class="warning">新团将覆盖当前进度。再执行一步后，原团将无法回退。</p>' : '')+
-    '<p class="muted" data-auth>'+html(auth?.message||'正在检查服务…')+'</p>'+
-    '<div class="buttonRow">'+button('start','开始冒险','spark','gold')+link('studio','调整开局','feather')+
-    link('models','模型接入','settings')+'</div>');
+  show('开启新冒险',setupGuide({config:project.config,state,pages,auth}));
+  bindGuide({config:project.config,state,preview:previewGuide,cue});
+  mountPortraits(project.config.hero,cue);
+  previewGuide(guideData().opening);
   checkLogin();
 }
 const explore = text => play({type:'say',text},text);
@@ -849,7 +933,9 @@ const commands = {
       field.addEventListener('input', () => field.setCustomValidity(''), { once:true });
       return;
     }
-    play({type:'start', name, background:$('#background').value.trim(), randomize:$('#randomize').checked,
+    if($('#guide')?.dataset.step!=='3')return;
+    const draft=guideData();
+    play({type:'start', name,background:draft.background,opening:draft.opening,portrait:Number($('#guide').dataset.portrait),
       version:project.version});
   },
   cancel:()=>pending?.abort(), retry:()=>retry?.(),
@@ -857,7 +943,12 @@ const commands = {
 document.addEventListener('click',event=>{
   const el=event.target.closest('button');
   if (!el || el.disabled) return;
+  if(el.dataset.lead&&state?.prologue&&['first','approach'].includes(el.dataset.lead)){
+    modal.close();input.value=state.prologue[el.dataset.lead];resize();input.focus();return;
+  }
+  if(el.dataset.cmd&&el.dataset.cmd!=='audio')cue('click');
   if (el.dataset.cmd) commands[el.dataset.cmd]?.();
+  if(el.dataset.world){modal.close();input.value='/'+el.dataset.world;resize();input.focus();return;}
   if (el.dataset.status) statusPanel(Number(el.dataset.status));
   if (el.dataset.log) rules(Number(el.dataset.log));
   if (el.dataset.compare) rules(undefined,state.equipment.items.find(item=>item.id===el.dataset.compare));

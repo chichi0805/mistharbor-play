@@ -1,3 +1,4 @@
+import {weatherTransition} from './physics.js';
 import { initEquipment, dropEquipment } from './equipment.js';
 import { initialize, environmentAction, locationOf, regionOf } from './conditions.js';
 import { illumination } from './effects.js';
@@ -99,7 +100,7 @@ export function progress(state, decision, result, roll) {
     events.push('抵达'+locationOf(w)+' · '+w.terrain);
   }
   if (decision.kind!=='light' && w.steps % e.weatherEvery < (decision.kind==='rest'?2:1)) {
-    w.weather=pick(weather.filter(s=>s!==(w.weather==='晴朗'?'晴夜':w.weather)),roll);
+    w.weather=weatherTransition(w,roll);
     events.push('天气变化 · '+w.weather);
   }
 }

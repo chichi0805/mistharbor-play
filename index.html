@@ -9,6 +9,7 @@
   <title>雾港回声 · 私人冒险桌</title>
   <link rel="icon" href="./art/mark.svg">
   <link rel="stylesheet" href="./ui.css">
+  <link rel="stylesheet" href="./guide.css">
   <script type="module" src="./app.js"></script>
   <link rel="stylesheet" href="./bridge.css">
 </head>
@@ -24,7 +25,7 @@
       </nav>
       <div class="controls">
         <span id="saved"><i data-icon="save"></i><span>读取中</span></span>
-        <button data-cmd="audio" aria-label="开启环境音" title="开启环境音" id="audio"><i data-icon="muted"></i></button>
+        <button data-cmd="audio" aria-label="开启配乐与环境音" title="开启配乐与环境音" id="audio"><i data-icon="muted"></i></button>
         <button data-cmd="settings" title="设置" aria-label="设置"><i data-icon="settings"></i></button>
       </div>
     </div>
@@ -32,7 +33,7 @@
   <main>
     <aside>
       <section class="sheet panel">
-        <div class="portrait">
+        <div class="portrait"><span class="heroIcon" aria-hidden="true"></span>
           <div class="identity"><div><h2 data-value="name"></h2><b class="level" data-value="level"></b></div><p data-value="identity"></p></div>
           <button class="sheetOpen" data-cmd="character" aria-label="查看角色卡" title="查看角色卡"><i data-icon="scroll"></i></button>
         </div>
@@ -62,7 +63,7 @@
       <div class="scene">
         <button class="expand" data-cmd="panorama" title="查看全景" aria-label="查看全景"><i data-icon="expand"></i></button>
         <div class="conditions" aria-label="角色与环境状态" hidden></div>
-        <button class="compactHero" data-cmd="character" aria-label="查看角色卡"><img src="./art/ranger.png" alt=""><i data-icon="heart"></i><b data-value="hp">–</b>/<span data-value="maxHp">–</span></button>
+        <button class="compactHero" data-cmd="character" aria-label="查看角色卡"><span class="heroIcon" aria-hidden="true"></span><i data-icon="heart"></i><b data-value="hp">–</b>/<span data-value="maxHp">–</span></button>
         <div class="titleBlock">
           <div class="chapter">第一章<span>·</span><span data-value="chapter"></span></div>
           <h2 data-value="district"></h2>

@@ -223,6 +223,118 @@ function pier(){
     if(W>344)lantern(W-30,G-23);
   }
 }
+// Read the simulation snapshot once. Preview and older saves retain their original weather.
+let air, drops=[], pools=[];
+function atmosphere(p){
+  if(!p)return null;
+  const value=(key,max=100,min=0)=>Number.isFinite(p[key])?Math.max(min,Math.min(max,p[key])):0;
+  return {
+    wind:value('wind',22), rain:value('rain',50), depth:value('water',32), humid:value('humidity')/100,
+    cold:value('cold')/100, wet:value('wetness')/100, heat:value('heat')/100, fatigue:value('fatigue')/100,
+    temp:Number.isFinite(p.temperature)?value('temperature',55,-40):18,
+    shelter:!indoor&&!!p.sheltered,
+  };
+}
+function covered(x,y){
+  return air.shelter&&x>=heroX-26&&x<=heroX+28&&y>=G-51;
+}
+function awning(){
+  // A local windbreak. The open district behind it keeps its own rain and water.
+  const left=heroX-26, top=G-51;
+  for(const x of [left+4,left+47]){
+    fill(x,top+1,3,48,'#241f2a');fill(x+1,top+1,1,48,'#86533a');
+    stroke(x+1,top+11,x>heroX?x-7:x+9,top+3,'#332433');
+    fill(x-1,G-4,5,4,'#271f2a');
+  }
+  fill(left+4,top+2,46,48,'#130f2a37');
+  fill(left+2,top+1,50,3,'#251e2b');
+  for(let i=0;i<9;i++){
+    const x=left+i*6;
+    fill(x,top,6,4,i%2?'#864237':'#b47847');
+    fill(x,top,6,1,i%2?'#d07044':'#ecc376');
+    fill(x+1,top+4,4,1,i%2?'#783329':'#bd8250');
+  }
+  for(let i=0;i<3;i++)fill(left+3+i*3,top-1-i,48-i*6,1,i===2?'#e6a456':'#503037');
+}
+function puddles(f){
+  if(!air.depth||indoor)return;
+  const depth=1-Math.exp(-air.depth/5);
+  const reach=world.terrain==='高处' ? .22:1;
+  const size=depth*reach;
+  const lamp=round(W*.33);
+  const shine=rain?'#8fabb4':day?'#aeecf4':'#77bad7';
+  // Stable shallow basins. More water widens each pool around its original centre.
+  ctx.save();
+  ctx.globalAlpha=.32+.64*size;
+  for(const [x,y,i] of pools){
+    if(covered(x,y))continue;
+    const r=round((8+i%8)*size)+1;
+    const hot=Math.abs(x-lamp)<14||W>344&&Math.abs(x-(W-30))<13;
+    f(x-r,y,r*2,1,'#112b43dc');
+    f(x-r*.76,y+1,r*1.5,1,day?'#538598af':'#32546fce');
+    if(r>5){
+      f(x-r*.55,y-1,r,1,'#325570bd');
+      f(x-r*.88,y+2,r*1.15,1,'#0b1d32a3');
+    }
+    const ripple=Math.sin(t*(1+air.wind*.14)+i);
+    f(x+round(ripple*r*.34)-r*.4,y,r*.84,1,hot?'#ffbe58':shine);
+    if(r>7)f(x-r*.2,y+1,r*.45,1,hot?'#ffeead':'#caebefaa');
+  }
+  ctx.restore();
+}
+function rainfall(f){
+  const wind=air.wind;
+  const density=Math.min(1,Math.sqrt(air.rain/24));
+  const lean=round(Math.min(9,wind*.62));
+  const len=4+round(density*4);
+  for(let i=0;i<W*density*(indoor ? .43:.75);i++){
+    const [dx,dy]=drops[i];
+    const x=round(((dx-t*(wind*14+1))%W+W)%W);
+    const y=round((dy+t*(124+77*density+(i%4)*22))%(H+15)-10);
+    if(indoor){
+      // Only the view through the vaulted openings carries rain into this layer.
+      const offset=(x+10)%71;
+      if(offset<10+lean||offset>60||y<28||y+len>=shore)continue;
+      if(place==='旧钟楼'&&!desert&&Math.abs(x-W*.686)<28)continue;
+    }
+    if(covered(x,y+len+2))continue;
+    stroke(x,y,x-lean,y+len,indoor?'#b0d9ed38':i%3?'#bedef452':'#d3f1ff75',ctx);
+    if(y>=G&&y<G+5)f(x-lean-1,y,3,1,'#e0f2ff88');
+  }
+  if(indoor)return;
+  for(let i=0;i<W*density*.066;i++){
+    const x=round((i*67.2)%W), y=G+2+round((i*37.7)%(H-G-3));
+    if(covered(x,y))continue;
+    const phase=(t*2.55+i*.324)%1;
+    if(phase<.25)f(x,y-1,1,1,'#ddfaffaa');
+    const r=1+round(phase*(air.depth>=6?4:2));
+    f(x-r,y,2,1,'#bde1ec79');f(x+r,y,1,1,'#d9fbf899');
+  }
+}
+function exposure(f){
+  if(subject.hero?.hp===0||subject.defeated||t-engagedAt<1.2&&subject.combat)return;
+  // Character feet anchor the effects. Never repaint a sprite or the UI.
+  if(air.wet>.32){
+    const drop=(t*(.32+.53*air.wet)+.47)%1;
+    if(drop<.36)f(heroX-10,G-9+drop*24,1,2,'#9fe2f2c2');
+    else if(drop<.48)f(heroX-11,G,3,1,'#aae1ec9d');
+  }
+  const chill=Math.min(1,Math.max(0,(12-air.temp)/11)+air.cold*.54);
+  if(!indoor&&air.temp<14&&chill>.12){
+    const phase=(t*(.31+air.fatigue*.22)+.09)%1;
+    if(phase>.52)return;
+    ctx.save();
+    for(let i=0;i<5;i++){
+      const k=(phase-i*.032)*2.8;
+      if(k<0||k>1)continue;
+      ctx.globalAlpha=chill*(.45+air.humid*.38)*(1-k);
+      const x=heroX+8+Math.sin(k*2)*8-air.wind*k*.25;
+      const y=G-24-k*7+i%3;
+      f(x,y,1+k*6,1+k*2,'#e5f8ff');
+    }
+    ctx.restore();
+  }
+}
 let beam;
 function rebuild(){
   const w=subject.world||{},d=subject.scene;
@@ -231,7 +343,8 @@ function rebuild(){
   day=hour>=7&&hour<17;dusk=hour>=5&&hour<7||hour>=17&&hour<19;
   desert=w.climate==='沙漠边城';forest=w.climate==='密林';mountain=w.climate==='山地';
   indoor=w.outdoors===false;
-  rain=w.weather==='暴雨';
+  air=atmosphere(w.physics);
+  rain=Number.isFinite(w.physics?.rain)?air.rain>0:w.weather==='暴雨';
   seed=4071+place.length;flags=[];glint=[];lamps=[];beam=null;
   G=round(H*.84);shore=round(H*.62);
   heroX=Math.min(round(W*.54),W-110);
@@ -283,20 +396,29 @@ function rebuild(){
   }
   if(forest||mountain)for(let i=0;i<9;i++)pine(i%2?random(W*.3):W-random(W*.18),G,25+random(H*.55),'#12252d');
   pier();
+  if(air?.shelter)awning();
+  if(air){
+    seed=6031+place.length;
+    drops=Array.from({length:Math.ceil(W*.75)},()=>[random(W),random(H+15)]);
+    pools=Array.from({length:Math.ceil(W/16)},(_,i)=>[
+      i===0?round(W*.33):i===1?round(W*.82):random(W),G+3+random(H-G-5),i,
+    ]);
+  }
   if(w.illumination==='黑暗')fill(0,0,W,H,'#06072265');
 }
 function animate(){
   ctx.drawImage(base,0,0);
   const f=(x,y,w,h,color)=>fill(x,y,w,h,color,ctx);
+  const breeze=air?Math.min(2.25,air.wind/4):1;
   for(const [x,y] of glint)if(Math.sin(x*y+t*3)>.5)f(x,y,1,2,'#fff7c9');
   if(sea){
     for(let i=0;i<W*.68;i++){
-      const x=round((i*211.43+Math.sin(t+i)*4)%W),y=shore+2+(i*73%Math.max(1,G-shore-5));
+      const x=round((i*211.43+Math.sin(t*(.55+.45*breeze)+i)*(1+3*breeze))%W),y=shore+2+(i*73%Math.max(1,G-shore-5));
       const reflect=Math.abs(x-W*.82)<10+Math.sin(i)*7;
       f(x,y,1+(i%5),1,reflect?'#c4ecedbb':(x%61<5?'#f4ae6288':'#60a5bb66'));
     }
     if(place==='沉钟码头'||place==='守雾灯塔'){
-      const bx=round(W*.405+Math.cos(t)*2),by=shore+7+round(Math.sin(t*1.9));
+      const bx=round(W*.405+Math.cos(t)*(1+breeze)),by=shore+7+round(Math.sin(t*(1.2+.7*breeze))*(.6+.4*breeze));
       for(let i=0;i<5;i++)f(bx-14+i,by+i,29-i*2,1,i===0?'#af7449':'#151d2b');
       f(bx-1,by-20,1,20,'#292735');
       for(let i=0;i<15;i++)f(bx+1,by-17+i,Math.floor(i*.6),1,'#988877');
@@ -312,29 +434,46 @@ function animate(){
     }
   }
   for(const [x,y] of flags){
-    for(let i=0;i<19;i++)f(x+i,y+Math.sin(t*4-i*.42)*2,1,7-i%3,i%3?'#b33126':'#ce5129');
+    const reach=air?11+round(Math.min(1,breeze)*8):19;
+    for(let i=0;i<reach;i++){
+      const wave=Math.sin(t*(1.5+2.5*breeze)-i*.42)*(.5+1.5*breeze);
+      f(x+i,y+wave+Math.max(0,1-breeze)*i*.4,1,7-i%3,i%3?'#b33126':'#ce5129');
+    }
   }
-  if(world.weather==='浓雾'||world.weather==='暴雨'){
+  if(world.weather==='浓雾'||rain||air?.humid>.96&&!indoor){
     for(let i=0;i<12;i++){
-      const x=((t*(i%4+1)*3+i*153)%(W+167))-167,y=shore-14+i%6*6;
+      const x=((t*(i%4+1)*(air?-1-2*breeze:3)+i*153)%(W+167)+W+167)%(W+167)-167,y=shore-14+i%6*6;
       f(x,y,127,4,'#8fbbc325');f(x+31,y-2,102,2,'#a4c8d025');
+    }
+  }
+  if(air&&!indoor&&day&&air.temp>=30&&!rain){
+    for(let i=0;i<12;i++){
+      const x=i*97.51%W+Math.sin(t*1.6+i)*4;
+      const y=shore+4+i*13%(G-shore-6)+Math.sin(t*2+i)*1.5;
+      if(!covered(x,y))f(x,y,5+i%6+air.heat*4,1,'#ffedb34a');
     }
   }
   for(const [x,y,r] of lamps){
     glow(x,y,r+Math.ceil(2*Math.sin(9*t+x)),'#ff8c21ad',ctx);
     f(x,y,1,2,'#fff2b0');
   }
+  if(air){
+    puddles(f);
+    if(rain)rainfall(f);
+  }
   drawActors(ctx,{time:t,x:heroX,ground:G,combat:subject.combat,hero:subject.hero,world,
     equipment:subject.equipment,outcome:subject.history?.at(-1)?.outcome,engagedAt});
-  if(rain&&!indoor){
+  if(air)exposure(f);
+  if(rain&&!indoor&&!air){
     for(let i=0;i<W*.62;i++){
       const x=round((W*20+i*47.123-t*53%(W*2))%W), y=round((i*103+t*(189+(i%4)*27))%(H+20)-10);
       stroke(x,y,x-2,y+7,'#badef067',ctx);
       if(y>=G&&y<G+5)f(x,y,4,1,'#e0f2ff88');
     }
-  }else if(!indoor){
+  }else if(!indoor&&!rain){
     for(let i=0;i<28;i++){
-      const x=(i*147+t*8)%W,y=G-(t*10+i*13)%H;
+      const x=((i*147+t*(air?-8*breeze:8))%W+W)%W,y=G-(t*10+i*13)%H;
+      if(air&&covered(x,y))continue;
       f(x+Math.sin(t+i)*4,y,1,1,desert?'#ffe693aa':'#ffc76288');
     }
   }

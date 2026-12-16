@@ -1,3 +1,4 @@
+import {initPhysics,advancePhysics} from './physics.js';
 import { illumination, timeOfDay } from './effects.js';
 
 const desert = {沉钟码头:'流沙驿站',盐灯街:'赤陶集市',旧钟楼:'日轮神殿',守雾灯塔:'烽火台'};
@@ -28,6 +29,7 @@ export function initialize(state) {
   if(w.time==='白天'&&w.weather==='晴夜') w.weather='晴朗';
   const events=[];
   lightCheck(state,events);
+  initPhysics(state);
   return events;
 }
 export function environmentAction(text, state) {
@@ -39,6 +41,10 @@ export function environmentAction(text, state) {
   }
   if (/^(?:熄灭|吹灭|收起|扑灭)(?:普通|魔法)?火把/.test(a)) return {kind:'light',light:'无'};
   if(state.combat)return;
+  if (/^(?:找(?:个|到|一处)?背风处|到背风处|躲到背风处|避风)/.test(a))return {kind:'narrate',physical:'shelter'};
+  if (/^(?:离开背风处|走出背风处)/.test(a))return {kind:'narrate',physical:'leave'};
+  if (/^(?:涉水|趟水|蹚水|淌水)/.test(a))return {kind:'narrate',physical:'wade'};
+  if (/^(?:烘干|烤干|晾干|烘烤衣物)/.test(a))return {kind:'narrate',physical:'dry'};
   if (/^(?:进入室内|走进屋内|进屋|躲进屋内|到屋内|进室内)/.test(a)) return {kind:'narrate',outdoors:false};
   if (/^(?:走到室外|走出屋子|离开室内|走到户外|来到室外|出屋|去室外)/.test(a)) return {kind:'narrate',outdoors:true};
   if (/^(?:等待|等候|等一小时)/.test(a))return {kind:'narrate',wait:true};
@@ -50,6 +56,18 @@ export function environmentAction(text, state) {
 }
 export function prepareEnvironment(state,action) {
   const w=state.world,events=[];
+  if(action.physical){
+    const {physical}=action,p=w.physics;
+    if(physical==='shelter'&&(!w.outdoors||p?.sheltered))return {error:'这里已经有遮蔽。'};
+    if(physical==='leave'&&!p?.sheltered)return {error:'你没有躲在背风处。'};
+    if(physical==='wade'&&(!w.outdoors||w.terrain==='高处'||!(p?.water>=6||
+        (w.climate==='海港'&&w.district==='沉钟码头'))))return {error:'附近没有可涉水的浅滩或积水。'};
+    if(physical==='dry'&&w.outdoors&&!p?.sheltered&&(!w.light||w.light==='无'))return {error:'请先进屋、找背风处或点亮火把。'};
+    if(physical==='dry'&&!(p?.wetness>=1))return {error:'衣物还是干的。'};
+    if(physical==='wade'&&w.light==='普通火把'){
+      w.light='无';w.lightLeft=0;events.push('光源失效 · 涉水溅湿了普通火把');lightCheck(state,events);
+    }
+  }
   if(action.resolve && (w.leads<3 || w.trust<1 || w.resolved)) return {error:'提交证据需要至少 3 条有效线索、1 点信任，且委托尚未完成。'};
   if (action.kind==='light') {
     if(action.light===w.light)return {error:'当前已经处于这一光源状态。'};
@@ -63,11 +81,11 @@ export function prepareEnvironment(state,action) {
   }
   return {events};
 }
-export function tick(state,action,result,wasFighting) {
+export function tick(state,action,result,wasFighting,before) {
   const {world:w,simulation:s}=state;
   const {outcome,events}=result;
   const old={...w};
-  const elapsed=wasFighting||action.kind==='engage'?1:action.kind==='rest'||action.wait?60:
+  const elapsed=action.physical?({wade:10,dry:30,shelter:5,leave:1})[action.physical]:wasFighting||action.kind==='engage'?1:action.kind==='rest'||action.wait?60:
     action.kind==='light'?1:action.destination?3*s.actionMinutes:s.actionMinutes;
   w.minutes+=elapsed;w.day+=Math.floor(w.minutes/1440);w.minutes%=1440;
   w.time=timeOfDay(w.minutes);
@@ -94,5 +112,6 @@ export function tick(state,action,result,wasFighting) {
     if(w[key]!==old[key])events.push(label+' · '+old[key]+' → '+w[key]);
   }
   lightCheck(state,events,elapsed);
+  advancePhysics(state,action,elapsed,before??old,events);
   w.lastMinutes=elapsed;
 }

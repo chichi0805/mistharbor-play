@@ -4,6 +4,7 @@ function randomInt(min, max) {
   do crypto.getRandomValues(word); while (word[0] >= Math.floor(2**32/n)*n);
   return min + word[0] % n;
 }
+import {physicsEffects} from './physics.js';
 import { effects } from './effects.js';
 import { equipmentEffects } from './equipment.js';
 
@@ -51,10 +52,13 @@ export function breakdown(state) {
     const value = (rules ?? defaultRules).modifiers[name];
     if (value) details.push({ source: name, key, value });
   }
+  const phase=state.prologue?.phase;
+  if(phase==='抢得先机')details.push({source:phase,key:'parley',value:1});
+  if(phase==='错失先机')details.push({source:phase,key:'check',value:-1});
   if ([1, 2].includes(world?.pressure)) {
     details.push({ source: '剧情压力', key: 'pressure', value: world.pressure });
   }
-  for (const { source, key, value } of [...effects(state), ...equipmentEffects(state)]) {
+  for (const { source, key, value } of [...effects(state), ...physicsEffects(state), ...equipmentEffects(state)]) {
     if (key !== 'pressure' && Object.hasOwn(labels, key) && Number.isSafeInteger(value) && value !== 0) {
       details.push({ source, key, value });
     }
