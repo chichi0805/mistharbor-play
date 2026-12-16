@@ -1,0 +1,143 @@
+/* Attunement uses the same brass and amethyst as the inventory meter. */
+.bondGuide {
+  border:1px solid #5c526c;
+  background:radial-gradient(ellipse at 3% 5%,#6e508140,transparent 52%),#171e28;
+  border-radius:11px;
+  padding:14px 17px;
+  margin-bottom:15px;
+  color:#d5d8de;
+  font-size:14px;
+  line-height:1.65;
+}
+.bondHeading,.bondRules,.bondFlags,.outfit .bondShortcut {
+  display:flex;
+  gap:8px;
+  align-items:center;
+}
+.bondHeading {justify-content:space-between;margin-bottom:4px}
+.bondHeading strong {font:600 18px/1.5 var(--serif);color:var(--lightgold)}
+.bondHeading b,.bondGuide div>b,.bondFlags .bound,.bondCost {color:#dcbefa}
+.bondHeading b,.bondRules b,.bondFlags b {font-weight:500}
+.bondRules {gap:4px 22px;flex-wrap:wrap;color:#bac4cd;font-size:13px;margin-top:5px}
+.bondRules b {color:#f0d9b2;margin-right:5px}
+.bondSpaces {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+  margin:10px 0;
+}
+.bondSpace {
+  display:flex;
+  text-align:left;
+  align-items:center;
+  justify-content:flex-start;
+  gap:10px;
+  padding:6px 12px;
+  min-width:0;
+  min-height:49px;
+  border-radius:8px;
+  background:#141a23;
+  border:1px solid #625276;
+}
+.bondSpace.empty {
+  color:#a4a6bc;
+  border-style:dashed;
+  background:#10151c6b;
+  justify-content:center;
+  border-color:#655a70;
+}
+.bondSpace i {
+  color:#dcbeff;
+  background:#ae81dc1d;
+  border-radius:50%;
+  padding:6px;
+  box-shadow:0 0 0 1px #e6cdf65c,0 0 14px #a97cf719;
+}
+.bondSpace.empty i {color:#9c93ad;background:none;box-shadow:none;padding:0}
+.bondSpace span {min-width:0;flex:1;line-height:1.45}
+.bondSpace.empty span {flex:none}
+.bondSpace b,.bondSpace small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bondSpace b {color:#eadcf5;font-weight:500}
+.bondSpace em {font-style:normal}
+.bondSpace.live small,.kitLayout .itemName b.live {color:#99d6ba}
+.bondSpace.idle small,.kitLayout .itemName b.idle {color:#f0bb8b}
+button.bondSpace:hover,.outfit .bondShortcut:hover {border-color:#ccabd9;background:#30283a}
+.bondTip {color:#b4c6cd}
+.outfit .bondShortcut {
+  width:100%;
+  justify-content:space-between;
+  text-align:left;
+  font-size:13px;
+  line-height:1.6;
+  border:1px solid #5c536a;
+  color:#dcbefa;
+  border-radius:7px;
+  margin:9px 0;
+  padding:7px 10px;
+  background:#241e313d;
+}
+.bondShortcut span {flex:1}
+.bondShortcut small {display:block}
+.bondShortcut b {font-weight:500}
+.bondFlags {flex-wrap:wrap;gap:5px 7px;margin:10px 0 7px;color:#ece4d5}
+.bondFlags span {
+  background:#0f181e;
+  border:1px solid #39484f;
+  color:#c0ced4;
+  padding:2px 7px;
+  font-size:12px;
+  line-height:1.5;
+  border-radius:5px;
+}
+.bondFlags .bound {border-color:#665273;background:#292335}
+.kitLayout .itemName>div:nth-child(2),.compareKit .versus>div>div {min-width:0}
+.kitLayout .itemName b {font-size:13px;align-self:flex-start}
+.kitLayout .itemCard .flavor {margin-top:6px;color:#adbcc3;font-size:13px}
+.kitLayout .itemCard .traits {display:flex;flex-wrap:wrap;gap:3px 6px;align-items:baseline}
+.kitLayout .traits span,.outfit .signals span {display:inline-block;white-space:nowrap}
+.kitLayout .itemCard,.kitLayout .itemList {min-width:0}
+.kitLayout .itemCard {display:flex;flex-direction:column}
+.kitLayout .itemCard .buttonRow {margin-top:auto;padding-top:12px;gap:7px}
+.kitLayout .itemCard .buttonRow button,.compareKit .buttonRow button {padding:7px 12px;min-height:38px}
+.kitAdvice {display:grid;gap:4px;font-size:14px;line-height:1.65}
+.kitAdvice:empty {display:none}
+.compareKit .bondFlags {margin:12px 0 7px}
+.compareKit .projection {min-width:0;font-size:14px;line-height:1.7}
+.compareKit .projection>b {font-size:16px}
+.compareKit .projection small {color:#c7b4a8}
+.compareKit .projection details {font-size:13px;color:#b4c6cd;border:0}
+.compareKit .projection summary {padding:0;color:#b4c6cd}
+.bondCost {font-size:13px;font-variant-numeric:tabular-nums}
+.projectedPiece {margin:6px 0 3px}
+.compareKit .buttonRow {gap:7px}
+@media(max-width:760px) {
+  .bondGuide {padding:11px 12px;font-size:13px;line-height:1.55;margin-bottom:11px}
+  .bondHeading strong {font-size:16px}
+  .bondSpaces {gap:5px;margin:7px 0}
+  .bondSpace {gap:3px;padding:5px;font-size:12px;justify-content:center}
+  .bondSpace:not(.empty) {text-align:center;font-size:0}
+  .bondSpace:not(.empty) i {display:none}
+  .bondSpace span {font-size:12px}
+  .bondSpace small {font-size:11px}
+  .bondSpace.empty svg {width:13px;height:13px}
+  .bondRules {gap:2px 12px;font-size:12px}
+  .kitLayout .itemCard .buttonRow button,.compareKit .buttonRow button {padding:6px 10px;font-size:13px}
+  .kitLayout .itemCard .buttonRow {padding-top:9px}
+  .kitAdvice {font-size:13px}
+  .kitLayout .itemCard {padding:12px}
+  .kitLayout .itemCard .flavor {margin-top:3px}
+  .compareKit .effectTable {font-size:13px}
+  .kitLayout .itemName b {font-size:12px}
+}
+@media(max-width:410px) {
+  .bondSpace small em {display:none}
+}
+@media(max-width:385px) {
+  .kitLayout .itemCard .buttonRow button {padding-inline:8px}
+  .bondSpace small {overflow:visible;white-space:normal}
+  .bondSpace.empty svg {display:none}
+  .bondFlags {gap:4px;margin-block:7px 4px}
+  .bondFlags span {padding:1px 5px}
+  .kitLayout .itemCard .traits {margin-block:4px}
+  .outfit .effectTable {font-size:12px}
+}

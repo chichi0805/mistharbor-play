@@ -1,6 +1,8 @@
+import { heroLook } from './paperdoll.js';
+
 // Integer-pixel sprites. Each row is packed once into horizontal runs. Anchors for
 // cloth, boots, hair, hands and faces stay independent so motion never stretches a pixel.
-const sprite = rows => rows.trim().split('\n').map(row =>
+const sprite = rows => rows.trim().split(/\s+/).map(row =>
   [...row.trim().matchAll(/([a-z#])\1*/g)].map(m => [m.index, m[0].length, m[1]]));
 const { sin, cos, round, PI } = Math;
 function px(c, color, x, y, w = 1, h = 1) {
@@ -106,27 +108,153 @@ const gown = sprite(`
   #bygyyyyyyyyg#
   .############.
 `);
+// The 16 px head is authored at scene scale so the near eye, the short side
+// of the nose and the jaw are separate even under a hood.
 const head = sprite(`
-  .....######....
-  ...##ihirii##..
-  ..#ihrirrrirh#.
-  ..#hrhihiihirr#
-  .#hihihhhiihh#.
-  ..#ihhhsfhipp#.
-  ##hiihsfppshp#.
-  #ffshhfppp#fp#.
-  .#sffhfspp#fpp#
-  ..#gyhfsfpppp#.
-  ..#h#hhsffslp#.
-  ...###hsffpp#..
-  .....######....
+  .....#######....
+  ...##ddcccba#...
+  ..#eeccbbccba#..
+  .#edccbabedccb#.
+  .#dccbaacbdcba#.
+  #ccbbaacauuuba#.
+  #baacbafuuppfa#.
+  #tfaaatfaaafta#.
+  .#utfafuw#xupw#.
+  ..#faafsfffupuf#
+  ..#gaaftuufstf#.
+  ...##aastfaau#..
+  ....##aastufu#..
+  .......##sst#...
 `);
-const circlet = sprite(`
-  .........y....
-  ...g....ywy.g.
-  ...yyg..yrygy.
-  ....gyyyyyyg..
+const tuft=sprite(`
+  ....##..###..
+  ..##ed##dbc#.
+  .#eeddbddba#.
+  #dcbbdcbaaaa.
+  .#dedccbb....
+  .acbaaa......
 `);
+const ear=sprite('#...... #uf##.. .#ptu## ..#tts# ...#g#. ....y..');
+const circlet=sprite('.......g.... ..g...gyg.g. ..gghgyyhgg. ...gggxyggg.');
+const facialHair=sprite('a.....a .a...aaa .ababbaa ..bbbba. ...aaa..');
+const waveLock=sprite('.edcc# .ecdca .dcca. edca.. edba.. .dba.. .eca.. ..db.. .edba. edcca. .cba.. .ab...');
+const ponytail=sprite('..####. .#dcca# #edbba# #dcbaa# #cbaa#. #cba#.. .#ba... ..#a...');
+const braid=sprite('..ecba. .edcba. .dcbba. edcba.. .dcba.. .eccba. ..dba.. .ecba.. ..gg... ..ca... ...a...');
+const featherHat=sprite(`
+  .........######....
+  .......##dccccb##..
+  .ggy..#ddccbbaaaa#.
+  ghhgy#ccbaaagggggg#
+  gyyg#gcggggbbbbba#.
+  .g.#ggbbbbbaaaa##..
+  ...#bbaaaa###......
+  ....######.........
+`);
+const whiteBeard=sprite(`
+  bca..abdedc.
+  dec.cedcabbc
+  cdeecbbaaabd
+  .ecccddeddb.
+  .bdcbcbaaca.
+  ..dcbaccca..
+  ..ggbcbbc...
+  ..dc.abba...
+  ......ba....
+`);
+const bun=sprite('..####.. .#dccc#. #edcbba# #dcbbaa# .#cbaaa# ..#aaa#.');
+const horns=sprite('.#....#. #d#..#c# #dcbbbc# .#edcb#. ..#cba.. ...aa...');
+const headwear=[
+  sprite(`
+    ......########....
+    ....##deedddbc##..
+    ...#edcbaabcccca#.
+    ..#edcaba##abbcca#
+    .#edcba##..###aca#
+    #ddgxa#.......#ba#
+    #dccaa#........#a#
+    #ccba#.........#a#
+    #cbba#.........#a#
+    #dcba#..........##
+    #cbba#..........a#
+    #ccba#.........ba#
+    .#cba#........#ba#
+    .#ccba#......#ba#.
+    ..#ccba#....#ba#..
+  `),
+  sprite('......g.... .....gx...g ..ggggghggg ...dggxggd. ......w....'),
+  sprite('.......g..... .g..g.gxg..g. ghgggggxggghg gxxgxgwxgxgxg .ggggggggggg. ..ddbbgxgbb..'),
+];
+const coats=[
+  sprite('dcbdcbdcb .cabca.ca dcbdcbdcb .cabca.ca'),
+  sprite('gdd.gdd. .edc.edc .abg.abg dcgxxgdc .agwwga.'),
+  sprite('edcccgxd ddccgybg ccgggbcc gggbaddc bbcceccg'),
+];
+const cuffs=[sprite('gggx. axwg. .ggg.'),sprite('.gggg gcxdg gddgg'),sprite('ghggg gdxgg .gag. ..x..')];
+const gloves=[sprite('gdxg. cbba. bbaa.'),sprite('geddg dccag cxbb. .gga.'),sprite('gxgx. gxwdg axga. .cc..')];
+const belts=[sprite('gggggxggg bcaagggcb'),sprite('ggggxgggg cbggwggba ggagxga..'),sprite('.ggghggg. gbbgxgbbg .gggxggg.')];
+const shoes=[sprite('ggxx. cccb. .db.. .ec..'),sprite('.xggx gdcgg .gxd. .ghc. ..dd.'),sprite('gxgxg cxwxc .gxg. .adc. .bdg.')];
+const rings=[sprite('gxg .w.'),sprite('.g. gxw'),sprite('.x. xwx .g.')];
+
+function dye(base,ramp){
+  return {...base,a:ramp[0],b:ramp[1],c:ramp[2],d:ramp[3],e:ramp[4]};
+}
+function trim(p,part){
+  return {...dye(p,part.material),g:part.trim,h:part.active?'#ffefb6':'#aea097',
+    x:part.gem,y:part.trim,w:part.shine?'#ffffff':part.gem};
+}
+
+function visage(c,x,y,t,look,down){
+  const {id,skin,hair,eye,parts:[cap]}=look;
+  const p={...dye(ranger,hair),s:skin[0],t:skin[1],f:skin[2],u:skin[3],p:skin[4],
+    x:eye,w:'#fff5cb',g:'#e3a043',y:'#ffcf66',h:'#fff2a9'};
+  const sway=i=>i*.09*sin(t*3.8-i*.55);
+  if(id===3||id===7)stamp(c,ponytail,p,x-2,y+2,sway);
+  stamp(c,head,p,x,y);
+  if(id===0||id===5||id===8)stamp(c,ear,p,x-2,y+6);
+  if(id===0||id===8)stamp(c,tuft,p,x-1,y-1);
+  if(id===1){
+    stamp(c,facialHair,p,x+6,y+9);
+    if(!cap)stamp(c,circlet,p,x+3,y-1);
+  }
+  if(id===2){
+    stamp(c,waveLock,p,x+1,y+3,sway);
+    px(c,p.g,x+8,y+5,4);px(c,eye,x+10,y+5,1,2);
+  }
+  if(id===3||id===7){
+    stamp(c,bun,p,x-1,y-2);
+    px(c,p.g,x+2,y+2,4);px(c,p.y,x+3,y+3);
+    if(id===7){
+      px(c,'#ed6538',x-3,y+1,7);px(c,p.g,x-2,y+2,4);
+      px(c,p.b,x+11,y+4,1,3);px(c,p.a,x+12,y+5,1,2);
+    }
+  }
+  if(id===4){
+    stamp(c,featherHat,dye(p,['#3b1625','#5c1c35','#8f2545','#c84050','#ffb160']),x-3,y-2);
+    px(c,p.w,x+11,y+11,2);
+  }
+  if(id===5)stamp(c,braid,p,x+1,y+4,sway);
+  if(id===6){
+    if(!cap)stamp(c,circlet,p,x+3,y);
+    stamp(c,whiteBeard,p,x+2,y+11,sway);
+    px(c,p.e,x+7,y+7,4);
+    px(c,p.f,x+10,y+10,4);px(c,p.u,x+11,y+10,2);
+  }
+  if(id===8){
+    stamp(c,horns,dye(p,['#272037','#513a5e','#8b6898','#be9cc8','#ffe7b3']),x-1,y-2);
+    px(c,p['#'],x+14,y-2,2,3);
+    px(c,'#d7a686',x+14,y-2,1,3);px(c,'#876579',x+12,y+1,3);
+  }
+  if(t%4.1<.14||down){
+    px(c,skin[2],x+8,y+8,3);
+    px(c,hair[0],x+8,y+9,3);
+    px(c,hair[0],x+13,y+8);
+  }
+  if(cap){
+    const offsets=[[-1,-1],[4,1],[2,-1]];
+    const [dx,dy]=offsets[cap.variant];
+    stamp(c,headwear[cap.variant],trim(p,cap),x+dx,y+dy);
+  }
+}
 const torch = sprite(`
   #gyyyg#
   .#ggg#.
@@ -167,69 +295,99 @@ function drawTorch(c, x, y, t, enchanted) {
   }
 }
 
-function drawHero(c, t, hero, world, equipment, pose) {
-  const solar = /太阳神牧师|日神牧师|太阳祭司/.test(hero?.role);
-  const p = solar ? priest : ranger;
-  const item = (typeof equipment === 'string' ? equipment : equipment?.name || equipment?.gear) || world?.gear;
-  const { dash, brace, down, busy } = pose;
-  const wave = sin(t * 3.6);
-  const step = busy && (t * 1.3) % 1 < .24 ? 1 : 0;
-  const rise = round((wave > .46 ? -1 : 0) + 2 * brace + 7 * down);
-  const lean = round(2 * dash - brace + 2 * down);
-  const lift = down ? 0 : round(2 * dash + step);
-  const flutter = i => (i / 16) * (sin(t * 4.5 - i * .46) * 1.6 - 2 * dash);
-  const light = world?.light;
-  const lit = light === '普通火把' || light === '魔法火把';
-  const hand = (lit ? 11 : 9) + lean + round(2 * dash);
-  const wrist = rise - (lit || dash > .1 || brace > .1 ? 17 : 13);
-
+function drawHero(c,t,hero,world,equipment,pose){
+  const look=heroLook(hero,equipment);
+  const {id,fabric,skin,hair,parts}=look;
+  const [,cloak,armor,cuff,glove,belt,boots,ring]=parts;
+  const item=(typeof equipment==='string'?equipment:equipment?.name||equipment?.gear)||world?.gear;
+  const p={...dye(ranger,fabric),u:fabric[1],v:fabric[2],z:fabric[4],f:skin[3],p:skin[4],s:skin[1]};
+  const {dash,brace,down,busy}=pose;
+  const step=busy&&(t*1.3)%1<.24?1:0;
+  const rise=round((sin(t*3.6)>.46?-1:0)+2*brace+7*down)+(id===6?3:0);
+  const lean=round(2*dash-brace+2*down);
+  const lift=down?0:round(2*dash+step);
+  const flutter=i=>(i/16)*(sin(t*4.5-i*.46)*1.6-2*dash);
+  const light=world?.light;
+  const lit=light==='普通火把'||light==='魔法火把';
+  const hand=(lit?11:9)+lean+round(2*dash);
+  const wrist=rise-(lit||dash>.1||brace>.1?17:13);
+  const mantle=cloak?trim(p,cloak):p;
+  const cloth=armor?trim(p,armor):p;
+  const trousers=boots?trim(p,boots):p;
+  const mitts=glove?trim(p,glove):p;
+  const lower=round(rise*.55);
+  const hx=lean-7,hy=rise-35+round(down);
+  const left=lean-6;
   oval(c,'#080d18a0',0,0,11,2);
-  stamp(c, cape, p, lean - 12, -21 + round(rise * .55), flutter);
-  stamp(c, boot, p, lift + round(3 * down), -10 - lift);
-  if (down > .55) stamp(c, bentKnee, p, -9, -6);
-  else stamp(c, boot, p, -6 - round(dash * 2), -10);
-  if (item === '雾行靴') {
-    px(c, '#87efe9', -6 - round(dash * 2), -6, 4);
-    px(c, '#87efe9', lift + 1, -6 - lift, 3);
-    px(c, '#69cde3', -7, -5, 2);
+  stamp(c,cape,mantle,lean-12,-21+lower,flutter);
+  if(cloak){
+    const edge=lean-11+round(flutter(13));
+    const k=cloak.variant;
+    for(let i=0;i<5;i++)px(c,i%2?cloak.trim:cloak.gem,edge+i,-7+lower-k-round(i*.6));
+    if(k===1)px(c,cloak.gem,edge+2,-11+lower,2,2);
+    if(k===2)star(c,edge+3,-13+lower,cloak.gem,1);
   }
-  if (solar) stamp(c, gown, p, lean - 7, -13 + round(rise * .4));
-  const shoulder = lean + 3;
-  for (let i = 0; i <= hand - shoulder; i++) {
-    const y = round(rise - 17 + (wrist - rise + 17) * i / (hand - shoulder));
-    px(c, p['#'], shoulder + i, y - 2, 1, 5);
-    px(c, p.v, shoulder + i, y - 1, 1, 3);
-    px(c, p.z, shoulder + i, y - 1);
+  if(id===2||id===5||id===7)stamp(c,waveLock,dye(ranger,hair),hx-3,hy+6,flutter);
+  // Anchor each gaiter to its own boot, independent of the torso's breathing.
+  function leg(x,y){
+    stamp(c,boot,trousers,x,y);
+    if(boots){
+      stamp(c,shoes[boots.variant],trousers,x,y+2);
+      px(c,trousers.d,x+1,y+7,4);px(c,boots.trim,x+3,y+8,3);
+    }
+    if(item==='雾行靴'){
+      px(c,'#87efe9',x,y+6,4);px(c,'#69cde3',x-1,y+7,2);
+    }
   }
-  if (lit) drawTorch(c, hand + 1, wrist, t, light === '魔法火把');
-  px(c, p['#'], hand - 1, wrist - 1, 4, 4);
-  px(c, p.f, hand, wrist, 2, 2);
-  px(c, item === '鹰眼指环' ? p.w : p.p, hand, wrist, 2);
-  if (item === '鹰眼指环') px(c, '#91ffdf', hand - 1, wrist, 1, 2);
-  stamp(c, coat, p, lean - 6, -22 + rise);
-  const jewel = ({ 潮汐护符:'#60f9ef', 赤铜徽章:'#ff7547', 回声吊坠:'#e09eff' })[item] || p.y;
-  px(c, p.g, lean + 1, rise - 18, 3, 3);
-  px(c, jewel, lean + 1, rise - 17, 3);
-  px(c, jewel, lean + 2, rise - 18, 1, 3);
-  px(c, '#fff5d8', lean + 2, rise - 18);
+  leg(lift+round(3*down),-10-lift);
+  if(down>.55)stamp(c,bentKnee,trousers,-9,-6);
+  else leg(-6-round(dash*2),-10);
+  if(id===1||id===2)stamp(c,gown,p,lean-7,-13+round(rise*.4));
 
-  const hx = lean - 6, hy = -34 + rise + round(down);
-  for (let i = 0; i < 7; i++) {
-    const y = hy + 7 + i * .5 + sin(t * 4.4 - i * .72) * i * .23;
-    px(c, p['#'], hx + 3 - i, y, 1, 4);
-    px(c, i < 5 ? p.i : p.h, hx + 3 - i, y + 1, 1, 2);
+  const shoulder=lean+3;
+  for(let i=0;i<=hand-shoulder;i++){
+    const y=round(rise-17+(wrist-rise+17)*i/(hand-shoulder));
+    px(c,p['#'],shoulder+i,y-2,1,5);
+    px(c,cloth.c,shoulder+i,y-1,1,3);
+    px(c,cloth.e,shoulder+i,y-1);
   }
-  stamp(c, head, p, hx, hy);
-  if (t % 4.1 < .14 || down) {
-    px(c, p.s, hx + 10, hy + 7, 1, 2);
-    px(c, p.h, hx + 10, hy + 8, 2);
-  } else px(c, solar ? '#ffd26a' : '#71f9db', hx + 10, hy + 7);
-  if (solar) stamp(c, circlet, p, hx, hy - 1);
-  if (lit) {
-    const edge = light === '魔法火把' ? '#92eaff' : '#ffe499';
-    px(c, edge, hx + 12, hy + 5, 1, 2);
-    px(c, edge, hx + 13, hy + 8);
-    px(c, edge, lean + 6, rise - 19);
+  if(lit)drawTorch(c,hand+1,wrist,t,light==='魔法火把');
+  px(c,p['#'],hand-1,wrist-1,4,4);
+  px(c,cloth.d,hand-2,wrist-1,2,2);
+  px(c,p.f,hand-1,wrist,3,2);
+  px(c,p.p,hand,wrist,2);px(c,p.s,hand-1,wrist+1);
+  if(glove)stamp(c,gloves[glove.variant],mitts,hand-1,wrist-1);
+  if(item==='鹰眼指环'){
+    px(c,'#91ffdf',hand-1,wrist,1,2);px(c,'#fff0b7',hand,wrist,2);
+  }
+  const upper={...mantle,u:cloth.b,v:cloth.c,z:cloth.d};
+  stamp(c,coat,upper,left,rise-22);
+  if(armor)stamp(c,coats[armor.variant],cloth,left+4,rise-17);
+  if(!cloak&&(id===3||id===7)){
+    px(c,'#ab3140',left+2,rise-21,10,2);px(c,'#ef6b48',left+4,rise-19,7);
+  }
+  if(belt)stamp(c,belts[belt.variant],trim(p,belt),left+4,rise-13);
+  if(cuff)stamp(c,cuffs[cuff.variant],trim(p,cuff),left,rise-16);
+  if(glove)stamp(c,gloves[glove.variant],mitts,left,rise-13);
+  if(ring)stamp(c,rings[ring.variant],trim(p,ring),left+1,rise-11);
+  const jewel=item==='潮汐护符'?'#60f9ef':item==='赤铜徽章'?'#ff7547':item==='回声吊坠'?'#e09eff':p.y;
+  visage(c,hx,hy,t,look,down);
+  const jx=lean+(id===6?4:2),jy=rise-(id===6?16:17);
+  px(c,p.g,jx-1,jy-1,3,3);
+  px(c,jewel,jx-1,jy,3);px(c,jewel,jx,jy-1,1,3);px(c,'#fff5d8',jx,jy-1);
+  if(lit){
+    const edge=light==='魔法火把'?'#92eaff':'#ffe499';
+    px(c,edge,hx+13,hy+5,1,2);px(c,edge,hx+14,hy+9);
+    px(c,edge,lean+6,rise-19);
+  }
+  // Attunement is visible even when paused. A glint is an extra cue only.
+  for(let i=0;i<parts.length;i++){
+    const part=parts[i];
+    if(!part?.shine)continue;
+    const [x,y]=[[hx+6,hy+2],[left-2,lower-11],[left+9,rise-15],[left+1,rise-15],
+      [hand,wrist],[left+7,rise-12],[lift+1,-6-lift],[left+2,rise-10]][i];
+    px(c,'#fff8d5',x,y);
+    if(sin(t*2+i*1.7)>.985)star(c,x,y,part.gem,1);
   }
 }
 

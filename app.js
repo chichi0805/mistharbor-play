@@ -1,8 +1,10 @@
+import {setupDesk,overview} from './desk.js';
+import {storyHighlighter} from './story-terms.js';
 import {openAtlas} from './atlas.js';
 import {leaveMap} from './runtime.js';
 import {agendaPage,turnClock,waitPreview} from './agenda.js';
 import {setSky} from './sky.js';
-import {wardrobe,storyPage} from './wardrobe.js';
+import {wardrobe,storyPage,equipmentFeedback} from './wardrobe.js';
 import { setupGuide, bindGuide, guideData } from './guide.js';
 import { createSoundscape, createMixer } from './soundscape.js';
 import { heroIndex,paintHero,mountPortraits,speakerImage } from './faces.js';
@@ -44,6 +46,8 @@ let connecting = false;
 let rolls = [];
 for (const tag of $$('[data-icon]')) tag.innerHTML = icon(tag.dataset.icon);
 
+const textSettings=setupDesk();
+let highlight=html;
 function button(cmd, text, glyph, css = 'plain', disabled = false) {
   return '<button class="'+css+'" data-cmd="'+cmd+'" '+(disabled ? 'disabled' : '')+'>'+
     (glyph ? icon(glyph,18) : '')+html(text)+'</button>';
@@ -127,19 +131,18 @@ function diceLines(events, index = null) {
 }
 function preface(){
   const book=state.preface;
-  return book?'<section class="proseIntro"><h4>'+html(book.title)+'</h4>'+book.paragraphs.map(p=>'<p>'+html(p)+'</p>').join('')+'</section>':'';
+  return book?'<section class="proseIntro"><h4>'+html(book.title)+'</h4>'+book.paragraphs.map(p=>'<p>'+highlight(p,1)+'</p>').join('')+'</section>':'';
 }
 function entry(turn, latest, index) {
   const acquired=state.storyItems.filter(i=>i.turn===index+1||i.deliveredTurn===index+1);
   const link=acquired.length?'<button class="receiptLink" data-tab="story">'+icon('bag',16)+
     (acquired.some(i=>i.deliveredTurn===index+1)?'结案归档 · ':'收入行囊 · ')+html(acquired.map(i=>i.name).join('、'))+' ›</button>':'';
   return '<article class="entry">'+(turn.input ? userLine(turn.input) : '')+
-    diceLines(turn.events,index)+
     '<div class="line"><div class="face">'+icon('gm',28)+'</div><div class="voice"><h3>'+(({combat:'战斗记录',field:'行旅手记',intro:'本地序幕',life:'日常'})[turn.source]||'地下城主')+
-    (latest ? '<span class="status">'+(state.defeated ? '已结束' : state.combat ? '你的回合' : '探索中')+'</span>' : '')+
-    '</h3>'+(index===0?preface():'')+'<p class="sceneText">'+html(turn.narration)+'</p>'+
+    diceLines(turn.events,index)+(latest ? '<span class="status">'+(state.defeated ? '已结束' : state.combat ? '你的回合' : '探索中')+'</span>' : '')+
+    '</h3>'+(index===0?preface():'')+'<p class="sceneText">'+highlight(turn.narration,index+1)+'</p>'+
     (turn.speech ? '<blockquote class="speech">'+speakerImage(turn.speaker,state.prologue?.contact)+'<div>'+(turn.speaker ? '<b>'+html(turn.speaker)+'</b>' : '')+
-      '“'+html(turn.speech.replace(/^[“「]|[”」]$/g,''))+'”</div></blockquote>' : '')+link+turnClock(turn,html)+'</div></div></article>';
+      '“'+highlight(turn.speech.replace(/^[“「]|[”」]$/g,''),index+1)+'”</div></blockquote>' : '')+link+turnClock(turn,html)+'</div></div></article>';
 }
 const readingNext=$('.readingNext');
 function readingHint(){
@@ -227,10 +230,12 @@ function render() {
   const { hero, history, combat, scene, defeated, chapter, derived, world } = state || preview();
   paintHero(document.body,heroIndex(hero));
   setScore(state||previewScene());
-  setSky((state||previewScene()).world);
+  const landscape=state||previewScene();
+  setSky(landscape.world);
+  overview(landscape.world,!!state);
   $('.scene').style.backgroundImage = 'url("'+backdrop()+'")';
   try {
-    paintScene(state||previewScene());
+    paintScene(landscape);
   } catch (error) {
     console.warn('像素场景绘制失败，保留原画。',error);
   }
@@ -266,6 +271,7 @@ function render() {
       html(enemy.name)+'</b><small>'+enemy.hp+' / '+enemy.maxHp+' HP</small></div><div class="bar"><div style="width:'+
       enemy.hp/ enemy.maxHp * 100+'%"></div></div></div><button data-cmd="rules" title="详细战斗日志">'+icon('book',17)+'战斗日志</button>';
   }
+  highlight=storyHighlighter(state);
   const offset=Math.max(0,history.length-24);
   story.innerHTML=(offset?'<button class="earlier" data-cmd="journal">冒险日志中另有 '+offset+' 条记录</button>':'')+
     history.slice(offset).map((t,i) => entry(t,i+offset===history.length-1,i+offset)).join('');
@@ -429,8 +435,7 @@ async function play(action, text='') {
     if (action.type==='start') rolls = [];
     if(inventoryAction){
       const item=state.equipment?.items.find(i=>i.id===action.id);
-      kitMessage=item?({wear:'已穿戴',remove:'已卸下',attune:'已同调',release:'已解除同调'}[action.op]+'「'+item.name+'」 · '+item.status+
-        (item.worn&&!item.active?'。'+item.hint:'')):'已装备「'+state.world.gear+'」';
+      kitMessage=item?equipmentFeedback(item,action.op):'已装备「'+state.world.gear+'」';
     }
   } catch (err) {
     clearInterval(timer);
@@ -519,15 +524,15 @@ function journal() {
   const clues = state.history.filter(item=>item.clue);
   const w = state.world;
   show('冒险日志',
-    details('当前目标',html(state.scene.objective)+'<div class="buttonRow">'+button('agenda','查看日程','moon')+'</div>')+eventLog()+
+    (state.chapter?'<p class="chapterNote">'+html(state.chapter)+'</p>':'')+details('当前目标',html(state.scene.objective)+'<div class="buttonRow">'+button('agenda','查看日程','moon')+'</div>')+eventLog()+
     '<div class="buttonRow"><button data-tab="story" class="plain">任务物品与剧情物品 · '+state.storyItems.length+'</button></div>'+
     (state.preface?'<details><summary>重读序文</summary>'+preface()+'</details>':'')+
     (w.stage ? details('委托 · '+html(w.stage),'<p>有效线索 '+w.leads+'　信任 '+w.trust+'</p>'+
       (w.resolved ? '' : '<p class="muted">智力或感知检定成功、战斗胜利可获得有效线索。魅力检定成功或交涉停战会提升信任。至少 3 条有效线索与 1 点信任时可尝试 <code>/提交证据</code>。</p>'+
         (w.leads>=3 && w.trust>=1 && !state.combat && !state.defeated && !pending ? button('proof','提交证据','scroll') : ''))) : '')+
-    details('已知线索',clues.map(t=>'<p>'+icon('spark',15)+' '+html(t.clue)+'</p>').join('') || '探索时发现的线索会记录在这里。')+
-    details('旅途记录',[...state.history].reverse().map(t=>'<details><summary>'+html(t.input||'序章 · '+t.place)+
-      '</summary><p>'+html(t.narration)+'</p>'+(t.speech ? '<p>'+html(t.speaker)+' “'+html(t.speech)+'”</p>' : '')+
+    details('已知线索',clues.map(t=>'<p>'+icon('spark',15)+' '+highlight(t.clue)+'</p>').join('') || '探索时发现的线索会记录在这里。')+
+    details('旅途记录',[...state.history].reverse().map((t,i)=>'<details><summary>'+html(t.input||'序章 · '+t.place)+
+      '</summary><p>'+highlight(t.narration,state.history.length-i)+'</p>'+(t.speech ? '<p>'+html(t.speaker)+' “'+highlight(t.speech,state.history.length-i)+'”</p>' : '')+
       (t.events.length ? '<p class="muted">'+html(resultSummary(t.events))+'</p>' : '')+'</details>').join(''))+
     '<div class="buttonRow">'+button('rules','详细战斗日志','dice')+button('download','导出文字记录','download')+'</div>');
 }
@@ -607,7 +612,7 @@ function settings() {
   const session = details('剧情主持人','<p data-auth>'+html(auth?.message||'正在检查模型…')+'</p>'+
     '<p class="muted">自由剧情、常规开团与探索请求使用模型。战斗、行旅和本地序幕不调用模型。随请求发送设定、来历、行动、近期记录、线索与结算。掷骰、换装和回退由本地处理。</p>'+
     '<div class="buttonRow">'+link('models','模型接入','settings')+link('studio','工程工坊','feather')+'</div>');
-  show('冒险桌设置',mixer()+session+
+  show('冒险桌设置',textSettings()+mixer()+session+
     details(pages?'浏览器存档':'本地存档',(pages ? '<p>进度只保存在当前设备的这个浏览器中。清除站点数据会移除存档。</p>' : '')+
     '<p class="muted">每次行动后自动保存。可回退最近一次操作，已使用的额度不会退回。</p>'+
     (!pages && state ? '<p>当前团使用工程 v'+state.projectVersion+'，新配置从下次开团生效。</p>' : '')+
@@ -618,16 +623,17 @@ function settings() {
 }
 function help() {
   show('玩法说明',
+    details('阅读与导航','<p>顶栏右侧的箭头可隐藏导航，点屏幕顶端的箭头恢复。场景右侧的“阅读”能收起画面，点“场景”展开。在设置中调整剧情字号。小地图上的光标是你的位置，点击可查看路线。</p><p>对话中，人物用青色、地点用浅蓝、物件用金色，线索以底纹提示。着色不代表已经查证。</p>')+
     details('自由探索','<p>输入动作或台词，按 Enter 发送，Shift + Enter 换行。点建议会直接行动，点地图地标可先填写路线。</p>'+
       '<p>明确要求掷骰可输入 <code>/检定 感知 聆听木板下的动静</code>。只想说话可输入 <code>/对话</code> 加内容。自由掷骰不影响团档。</p>')+
     details('按自己的节奏行动','<p>说“明天再说”会留下明早九点的提醒。可以继续闲逛、喝茶、做短工，或自己决定“睡到明早”。“拒绝委托”能离开原任务，输入“继续交谈”才会主动重提。日程可查时间、约定和外界消息。</p>')+
     details('时间、光源与情绪','<p>战斗外可用 <code>/等待</code> 推进时间，<code>/进入室内</code> 或 <code>/走到室外</code> 改变环境，<code>/平复</code> 或 <code>/怒吼</code> 调整情绪。</p>'+
-      '<p>背包中可点燃或熄灭火把。室外暴雨会熄灭普通火把，魔法火把不受影响。点击场景上的光照与情绪，查看气候、时间、职业、装备等因素对本次判定的影响。</p>')+
-    details('环境互动','<p>室外可用 <code>/找背风处</code>、<code>/离开背风处</code>，有水时可 <code>/涉水</code>。在室内、背风处或有火源时 <code>/烘干衣物</code>。点场景上的状态图标查看体感和路况。</p>')+
+      '<p>背包中可点燃或熄灭火把。室外暴雨会熄灭普通火把，魔法火把不受影响。点击角色卡旁的光照与情绪图标，查看气候、时间、职业、装备等因素对本次判定的影响。</p>')+
+    details('环境互动','<p>室外可用 <code>/找背风处</code>、<code>/离开背风处</code>，有水时可 <code>/涉水</code>。在室内、背风处或有火源时 <code>/烘干衣物</code>。点角色卡的状态图标查看体感和路况。</p>')+
     details('推进委托','<p>智力或感知检定成功、战斗胜利可以获得有效线索。魅力检定成功或交涉停战会提升信任。积累至少 3 条有效线索、1 点信任后，在战斗外输入 <code>/提交证据</code> 尝试完成委托。</p>')+
     details('回合战斗','<p>输入 <code>/迎战</code> 遭遇当地敌人。先攻决定行动顺序，敌人自动行动，每次停在你的回合。</p>'+
       '<p>迎战、交锋和离场全部本地结算。观察赢得下一轮机会，每战可用一次 <code>/借势</code>。点击预兆查看战况。Alt + 1 至 8 依次对应战斗按钮。输入 <code>/战技 力量 推翻木箱</code> 可指定战技属性。无法识别的动作不会消耗回合。</p>')+
-    details('检定','<p>规则系统掷骰并完成结算，主持人根据结果推演剧情。点击场景上的书本图标可查看详细战斗日志。</p>')+
+    details('检定','<p>规则系统掷骰并完成结算，主持人根据结果推演剧情。点击状态栏的书本图标可查看详细战斗日志。</p>')+
     (state ? button('rules','详细战斗日志','swords') : link('studio','查看工程规则','feather')));
 }
 function effect(name) {
@@ -639,6 +645,8 @@ function torchStatus(w) {
   return '无';
 }
 const statusSymbols = {
+  wet:'<path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13ZM8 15q0 3 3 3"/>',
+  bright:'<path d="M2 12q10-14 20 0-10 14-20 0Z"/><circle cx="12" cy="12" r="3.2"/>',
   sun:'<circle cx="12" cy="12" r="4.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
   rain:'<path d="M6 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 1 7H6Zm2 3-2 4m8-4-2 4m8-4-2 4"/>',
   fire:'<path d="M7 12C5 9 9 7 8 4q3 1 3 4 4-3 2-6 8 5 4 10M6 13h12l-2 3H8Zm4 4 1 5h2l1-5"/>',
@@ -677,10 +685,10 @@ function conditionsList() {
   }
   if (h.hp*4<=h.maxHp) add('重伤','heart',['重伤'],'剩余生命较少','bad');
   if(w.physics?.sheltered)add('背风','shield',[],'风势减弱，便于整理衣物','good');
-  if(w.physics?.wetness>=45)add('湿透','rain',[],'潮湿与风会令身体更快失温','bad');
+  if(w.physics?.wetness>=45)add('湿透','wet',[],'潮湿与风会令身体更快失温','bad');
   if (w.mood && w.mood!=='沉着') add(w.mood,w.mood==='愤怒'?'anger':w.mood==='恐惧'?'heart':'star',[w.mood],'当前情绪');
   if (w.light && w.light!=='无') add(w.light,'fire',['魔法火光 · 破雾'],'提供明亮照明','good');
-  else if (d.light==='明亮') add('明亮','sun',[],'视野清晰');
+  else if (d.light==='明亮') add('明亮','bright',[],'视野清晰');
   else if (d.light) add(d.light,'shadow',[d.light],'视野受限','bad');
   const weatherGlyph = {暴雨:'rain',微风:'fog',浓雾:'fog',晴夜:'moon',晴朗:'sun'}[w.weather] || 'fog';
   add(w.weather,weatherGlyph,[w.weather,'雨中湿滑','沙漠烈日','沙地强反光','雨中栈桥'],w.outdoors?'当前天气':'室内已遮蔽天气影响');

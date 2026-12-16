@@ -16,34 +16,117 @@ function slotIcon(slot) {
     slotPaths[slot]+'" fill="currentColor" fill-opacity=".17" stroke="currentColor" stroke-width="1.2"/></svg>';
 }
 
+// This is plain text. The app escapes it once when rendering the success notice.
+export function equipmentFeedback(item,op) {
+  const name='「'+item.name+'」';
+  if(op==='release')return '已解除'+name+'的同调，空出 1 个名额。'+
+    (item.worn?'装备仍在身上，数值效果未启用。':'装备仍在背包。');
+  if(op==='remove')return '已卸下'+name+'。'+
+    (item.attuned?'仍占 1 个名额，解除同调才能腾出。':'物品仍在背包，负重不变。');
+  const done=op==='attune'?'已同调'+name+'，占 1 个名额。':'已穿戴'+name+'。';
+  if(item.active)return done+'效果已计入全身修正。';
+  if(!item.worn)return done+'尚未穿戴。'+(item.reason||'穿上后才生效。');
+  if(item.attune&&!item.attuned){
+    const next=item.blocked.attune?'名额已满，先解除一件的同调。':
+      item.potential?.active?'下一步点「同调」启用数值效果。':item.potential?.reason||item.reason;
+    return done+'尚未同调，不占名额。'+next+(item.slot==='肩背'?'现在已经能挡雨。':'');
+  }
+  return done+item.hint;
+}
+
 export function wardrobe(state,{html,sign,effectLabels,selectedSlot,bagTab}) {
   const eq=state.equipment;
+  const used=eq.attuned.length,limit=eq.attuneLimit,full=used>=limit;
+  const bound=eq.attuned.map(id=>eq.items.find(i=>i.id===id)).filter(Boolean);
+  const unused=bound.filter(i=>!i.active);
+  const locked=state.combat||state.defeated||state.hero.hp<=0;
   const n=v=>v?sign(v):'—';
-  const label=key=>html(effectLabels[key]||key);
+  const label=key=>html(effectLabels[key]||key)+(['str','dex','con','int','wis','cha'].includes(key)?'检定':'');
   const short=values=>Object.entries(values).filter(([,v])=>v).map(([key,v])=>
-    '<span class="'+(v<0?'loss':'gain')+'">'+(v<0?'↓':'↑')+label(key)+'</span>').join(' ');
+    '<span class="'+(v<0?'loss':'gain')+'">'+label(key)+' '+sign(v)+'</span>').join(' ');
+  function bondGuide(){
+    const slots=Array.from({length:limit},(_,index)=>{
+      const piece=bound[index];
+      const gem='<i aria-hidden="true">'+icon('spark',17)+'</i>';
+      if(!piece)return '<div class="bondSpace empty">'+gem+'<span>空位 '+(index+1)+'</span></div>';
+      const status=piece.active?'已生效':!piece.worn?'未穿戴':piece.status;
+      return '<button class="bondSpace '+(piece.active?'live':'idle')+'" data-slot="'+piece.slot+'" title="'+
+        html('查看'+piece.slot+'的'+piece.name)+'">'+gem+'<span><b>'+html(piece.name)+'</b><small><em>'+piece.slot+' · </em>'+status+'</small></span>›</button>';
+    });
+    const tip=unused.length?'有 '+unused.length+' 件占用名额但未生效。点上方物品检查原因，或解除同调。':
+      full?'名额已满。想换一件，请先解除其中一件的同调。':'可先穿戴，也可先同调。身体部位和同调名额分开计算。';
+    return '<section class="bondGuide" aria-label="同调说明"><div class="bondHeading"><strong>同调有什么用？</strong>'+
+      '<b>'+(full?'名额已满':'还可同调 '+(limit-used)+' 件')+'</b></div>'+
+      '<div>同调让你与魔法装备建立联系。每件占 1 个名额，最多 '+limit+' 件。需要同调的装备必须<b>穿戴并同调</b>才有数值加成。</div>'+
+      '<div class="bondSpaces">'+slots.join('')+'</div><div class="'+(unused.length||full?'caution':'bondTip')+'">'+tip+'</div>'+
+      '<div class="bondRules"><span><b>卸下</b>保留同调，仍占名额。</span><span><b>解除同调</b>腾出名额，装备不会卸下。</span></div></section>';
+  }
+  function occupancy(item){
+    if(!item.attune)return '<span>无需同调</span>';
+    return '<span>'+(item.worn?'已穿戴':'未穿戴')+'</span><span class="'+(item.attuned?'bound':'')+'">'+
+      (item.attuned?'已同调 · 占 1 个名额':'尚未同调 · 不占名额')+'</span>';
+  }
+  function recommend(item){
+    if(locked||item.status==='力量不足')return '';
+    if(item.attuned&&!item.active&&(item.worn||!item.preview?.active))return '';
+    if(item.attune&&!item.attuned){
+      if(!item.potential?.active)return '';
+      if(item.worn||item.replaces)return 'attune';
+    }
+    return !item.worn&&!item.conflict?'wear':'';
+  }
   function controls(item) {
-    const button=(op,text,primary=false)=>{
+    const preferred=recommend(item);
+    const button=(op,text)=>{
       const blocked=item.blocked[op];
-      return '<button class="'+(primary&&!blocked?'gold':'plain')+'" data-item="'+html(item.id)+'" data-op="'+op+'"'+
+      return '<button class="'+(preferred===op&&!blocked?'gold':'plain')+'" data-item="'+html(item.id)+'" data-op="'+op+'"'+
         (blocked?' data-explain="true" title="'+html(blocked)+'"':'')+'>'+(blocked?'为何不能'+text+'？':text)+'</button>';
     };
-    return button(item.worn?'remove':'wear',item.worn?'卸下':item.replaces?'替换':'穿戴',!item.worn)+
-      (item.attune?button(item.attuned?'release':'attune',item.attuned?'解除同调':'同调',item.worn&&!item.attuned):'');
+    const gear=button(item.worn?'remove':'wear',item.worn?'卸下':item.replaces?'替换':'穿戴');
+    if(!item.attune)return gear;
+    const bond=button(item.attuned?'release':'attune',item.attuned?'解除同调':'同调');
+    const manage=full&&!item.attuned&&!locked&&bagTab!=='attune'?'<button class="plain" data-tab="attune">管理名额</button>':'';
+    return (preferred==='attune'?bond+gear:gear+bond)+manage;
   }
-  function reason(item,full=false){
-    const note=full?item.hint:item.hint.replace(/防具生效时.*/,'');
-    const errors=[item.blocked[item.worn?'remove':'wear'],item.attune&&item.blocked[item.attuned?'release':'attune']];
-    return [...new Set([note,...errors.filter(e=>e&&!note.includes(e))])].filter(Boolean)
-      .map(s=>'<div class="'+(item.active&&s===note?'muted':item.reason||errors.includes(s)?'caution':'muted')+'">'+html(s)+'</div>').join('');
+  function advice(item,detail=false){
+    const lines=[];
+    const note=(text,warn=false)=>lines.push('<div class="'+(warn?'caution':'bondTip')+'">'+html(text)+'</div>');
+    if(item.replaces&&item.preview){
+      const old=eq.items.find(i=>i.id===item.replaces.id);
+      note('会换下「'+item.replaces.name+'」'+(old?.attuned?'，它仍占 1 个名额。':'。'),old?.active&&!item.preview.active);
+    }
+    if(item.status==='力量不足'||item.conflict){
+      note(item.reason,true);
+      if(item.attune&&!item.attuned&&!item.blocked.attune)note('现在同调会占用 1 个名额，仍无法启用数值效果。',true);
+    }
+    else if(item.attune&&!item.attuned){
+      if(full)note('同调名额已满。先解除一件的同调，卸下不会腾出名额。',true);
+      else if(item.potential&&!item.potential.active)note('即使穿戴并同调也不会生效。'+item.potential.reason,true);
+      else if(locked)note('穿戴并同调后才有数值效果。');
+      else if(item.worn)note('下一步点「同调」，启用这件装备的数值效果。');
+      else if(item.replaces)note('建议先同调再替换，避免换上后暂时失去加值。');
+      else note('先点「穿戴」，再点「同调」。只做一步不会启用加值。');
+      if(item.potential?.disabled.some(name=>name!==item.replaces?.name))
+        note('生效后会取代「'+item.potential.disabled.join('、')+'」的效果。',true);
+    }else if(!item.worn)note(item.attuned?'名额已占用。'+(item.replaces?'替换':'穿戴')+'后生效，也可解除同调。':'穿戴后生效。');
+    else if(item.attuned){
+      const next=item.attunePreview?.enabled;
+      note('卸下仍占名额。解除同调后'+(next?.length?'由「'+next.join('、')+'」接替。':'装备仍在身上，数值效果停用。'));
+    }
+    if(item.slot==='肩背')note('穿在肩背就能减少淋雨和湿冷，不受同调或同名冲突影响。');
+    if(detail&&item.armor&&item.hint.includes('防具生效时'))note(item.hint.slice(item.hint.indexOf('防具生效时')));
+    if(locked&&detail)note(item.blocked[item.worn?'remove':'wear'],true);
+    return '<div class="kitAdvice">'+lines.join('')+'</div>';
   }
   function card(item){
+    const effects=[item.armor?'替换基础护甲':'',short(item.effects)].filter(Boolean).join(' · ');
+    const status=item.active?'已生效':item.status==='力量不足'||item.status==='同名冲突'?item.status:'未生效';
     return '<article class="itemCard'+(item.worn?' worn':'')+'" data-rarity="'+html(item.rarity)+'">'+
       '<div class="itemName"><div class="itemMark">'+slotIcon(item.slot)+'</div><div><h3>'+html(item.name)+'</h3>'+
-      '<small>'+item.slot+'　'+item.rarity+'　'+item.weight+' 磅</small></div><b>'+item.status+'</b></div>'+
-      '<div class="flavor">'+html(item.description)+'</div><div class="traits">'+
-      [item.armor?'基础护甲替换':'',short(item.effects),html(item.group),item.attuned?'已同调':item.attune?'需同调':''].filter(Boolean).join(' · ')+'</div>'+
-      (item.replaces?'<div>将换下「'+html(item.replaces.name)+'」</div>':'')+reason(item)+
+      '<small>'+item.slot+'　'+item.rarity+'　'+item.weight+' 磅</small></div><b class="'+(item.active?'live':'idle')+'">'+status+'</b></div>'+
+      '<div class="bondFlags">'+occupancy(item)+(item.group?'<span>同组 · '+html(item.group)+'</span>':'')+'</div>'+
+      '<div class="flavor">'+html(item.description)+'</div>'+
+      (effects?'<div class="traits">'+(item.active?'已计入':'生效后')+'　'+effects+'</div>':'')+advice(item)+
       '<div class="buttonRow">'+controls(item)+'<button class="plain" data-compare="'+html(item.id)+'">'+icon('book',15)+'装备对比</button></div></article>';
   }
   function sheet(){
@@ -62,6 +145,8 @@ export function wardrobe(state,{html,sign,effectLabels,selectedSlot,bagTab}) {
       '<section class="outfit"><div class="between"><b>全身效果</b><small>穿戴 '+worn.length+' / '+eq.slots.length+'　生效 '+active.length+' 件</small></div>'+
       '<div class="signals">'+(short(eq.totals)||'暂无数值修正')+(worn.some(i=>i.slot==='肩背')?' <span>挡雨</span>':'')+'</div>'+
       worn.filter(i=>!i.active).map(i=>'<button class="caution" data-slot="'+i.slot+'">'+html(i.name)+' · '+i.status+' ›</button>').join('')+
+      '<button class="bondShortcut" data-tab="attune">'+icon('spark',17)+'<span><b>同调名额 '+used+' / '+limit+'</b><small>'+
+      (unused.length?unused.length+' 件占用名额但未生效':worn.some(i=>i.attune&&!i.attuned)?'有装备已穿戴，尚未同调':'需要同调的装备，穿戴并同调才有加值')+'</small></span>查看 ›</button>'+
       '<details><summary>查看总加值与来源</summary>'+totalTable(eq)+
       '<p>计入人物基础与当前环境后，护甲 '+d.ac+'　先攻 '+sign(d.initiative)+'　攻击 '+sign(d.attack)+'　伤害 '+sign(d.damage)+'</p>'+
       '<button class="plain" data-cmd="rules">详细战斗日志</button></details></section></div>';
@@ -84,32 +169,41 @@ export function wardrobe(state,{html,sign,effectLabels,selectedSlot,bagTab}) {
       i.attune?'需同调':'',i.weight+' 磅'].filter(Boolean).join(' · '):'';
     const column=(title,name,status,kit,piece)=>'<div><div><small>'+title+'</small><strong>'+html(name)+'</strong>'+html(status)+
       '<small>'+profile(piece)+'</small></div>'+(kit?paperdoll(state.hero,kit,state.world.gear):slotIcon(item.slot))+'</div>';
-    const projection=(title,p)=>{
+    const projection=(title,p,cost=0)=>{
       if(!p)return '';
-      const keys=[...new Set([...Object.keys(p.before),...Object.keys(p.after)])];
-      return '<section class="projection"><b>'+title+'后净变化</b><table class="effectTable"><thead><tr><th>全身修正</th><th>当前</th><th>操作后</th><th>差值</th></tr></thead><tbody>'+
-        keys.map(k=>'<tr><th>'+label(k)+'</th><td>'+n(p.before[k])+'</td><td>'+n(p.after[k])+'</td><td class="'+(p.delta[k]<0?'loss':p.delta[k]>0?'gain':'')+'">'+n(p.delta[k])+'</td></tr>').join('')+
-        '</tbody></table>'+(Object.keys(p.delta).length?'':'<p>总加值不变</p>')+
+      const keys=Object.keys(p.delta);
+      const same=Object.keys(p.before).filter(key=>!p.delta[key]);
+      const slots=item.attune?'<div class="bondCost">同调名额　'+used+' → '+(used+cost)+' / '+limit+
+        (cost===1?'　占用 1 个':cost===-1?'　空出 1 个':'　不变')+'</div>':'';
+      const impact=title==='穿戴并同调'?'两步预览 · ':title==='同调'&&!item.worn?'只同调，仍在背包 · ':
+        title==='解除同调'&&item.worn?'仍穿在身上 · ':'';
+      return '<section class="projection"><b>'+title+'后净变化</b>'+slots+
+        '<div class="projectedPiece">'+impact+'本件'+(p.active?'生效':'不生效')+'</div>'+
+        (keys.length?'<table class="effectTable"><thead><tr><th>全身修正</th><th>当前</th><th>操作后</th><th>差值</th></tr></thead><tbody>'+
+        keys.map(k=>'<tr><th>'+label(k)+'</th><td>'+(p.before[k]?n(p.before[k]):'0')+'</td><td>'+(p.after[k]?n(p.after[k]):'0')+'</td><td class="'+(p.delta[k]<0?'loss':'gain')+'">'+n(p.delta[k])+'</td></tr>').join('')+
+        '</tbody></table>':'<div class="bondTip">总加值不变</div>')+
         (p.disabled.length?'<div class="loss">失效　'+html(p.disabled.join('、'))+'</div>':'')+
         (p.enabled.length?'<div class="gain">生效　'+html(p.enabled.join('、'))+'</div>':'')+
-        (p.reason?'<small>'+html(p.reason)+'</small>':'')+'</section>';
+        (same.length?'<details><summary>未变化的修正</summary>'+same.map(k=>label(k)+' '+n(p.before[k])).join('　')+'</details>':'')+
+        (p.reason&&!p.reason.startsWith('未穿戴')?'<small>'+html(p.reason)+'</small>':'')+'</section>';
     };
     return '<div class="compareKit"><div class="versus">'+column('当前 · '+item.slot,current?.name||'空位',current?.status||'未装备',eq,current)+
       column(op+'后',next,!item.preview?'条件不足':item.worn?'未装备':item.preview.active?'生效':'暂不生效',projected,item.worn?null:item)+'</div>'+
-      '<p>'+html(item.description)+'</p>'+reason(item,true)+
+      '<div class="bondFlags"><b>'+html(item.name)+'</b>'+occupancy(item)+'</div>'+advice(item,true)+
       (item.preview||item.attunePreview?'<p class="muted">下表列出全身修正，含负重和独立饰品。每种操作均从当前状态单独计算。穿戴不会自动同调。</p>':'')+
-      '<div class="plans">'+projection(op,item.preview)+projection(item.attuned?'解除同调':'同调',item.attunePreview)+
-      (!item.worn?projection('穿戴并同调',item.potential):'')+'</div>'+
+      '<div class="plans">'+projection(op,item.preview)+projection(item.attuned?'解除同调':'同调',item.attunePreview,item.attuned?-1:1)+
+      (!item.worn?projection('穿戴并同调',item.potential,1):'')+'</div>'+
       '<div class="buttonRow">'+controls(item)+'<button class="plain" data-tab="'+bagTab+'">返回背包</button></div></div>';
   }
   function page(){
     const bonds=bagTab==='attune';
     const items=eq.items.filter(i=>bonds?i.attune:i.slot===selectedSlot)
-      .sort((a,b)=>bonds?Number(b.attuned)-Number(a.attuned):Number(b.worn)-Number(a.worn));
-    return (state.combat||state.defeated?'<p class="warning">目前只能查看装备和模拟换装。</p>':'')+
-      (bonds?'<p>'+html(eq.attuneNote)+'</p>':'')+'<div class="kitLayout'+(bonds?' bonds':'')+'">'+(bonds?'':sheet())+
+      .sort((a,b)=>bonds?Number(b.attuned)-Number(a.attuned)||Number(a.active)-Number(b.active)||Number(b.worn)-Number(a.worn):Number(b.worn)-Number(a.worn));
+    return (locked?'<p class="warning">'+(state.combat?'战斗中':'倒地后')+'只能查看装备和模拟换装，不能穿脱或改变同调。</p>':'')+
+      (bonds?bondGuide():'')+'<div class="kitLayout'+(bonds?' bonds':'')+'">'+(bonds?'':sheet())+
       '<div class="itemList">'+(items.map(card).join('')||'<p class="muted">'+(bonds?'尚无可同调的物品。':'此部位尚无装备。')+'</p>')+'</div></div>'+
-      '<details class="gearHelp"><summary>穿戴与负重说明</summary><p>每个部位可穿戴一件，独立饰品另计。同名或同组效果只取最先穿戴的有效物品。换装和同调不消耗时间或模型额度。</p>'+
+      '<details class="gearHelp"><summary>穿戴、同调与负重说明</summary><p>每个部位只能穿一件。独立饰品另计，不占同调名额。换装和同调不消耗时间或模型额度。</p>'+
+      '<p>同名或同组装备只取最先穿戴且满足条件的一件。后穿的整件数值效果暂停，仍占用已分配的同调名额。卸下优先件或解除其同调后，下一件符合条件的装备会接替。</p>'+
       '<p>'+html(eq.loadNote)+'</p></details>';
   }
   return {page,compare};

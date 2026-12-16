@@ -11,6 +11,13 @@ const origin=state=>hubs.findIndex(h=>h[0]===state.world.district);
 const name=(state,i)=>hubs[i][Number(state.world.climate==='沙漠边城')];
 const stamp=t=>'第 '+(1+Math.floor(t/1440))+' 天 '+String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
 
+// Both the inset and the full chart use the same logical coordinates.
+export function mapPoint(world){
+  const i=hubs.findIndex(h=>h[0]===world.district);
+  if(i===-1)return null;
+  return {...position(i),label:hubs[i][Number(world.climate==='沙漠边城')]};
+}
+
 // The map is a schematic. Passing a landmark on the way does not visit it.
 // The only authoritative duration is the route offered by the referee.
 export function journey(state,index){

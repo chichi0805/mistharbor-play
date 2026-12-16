@@ -474,6 +474,7 @@ function mountSky(){
   document.addEventListener('visibilitychange',draw);
   motion.addEventListener('change',draw);
   window.addEventListener('resize',resizeSoon);
+  document.addEventListener('harbor-nav-change',()=>{if(theme)placeDial(dial,theme);});
   document.fonts?.ready.then(rebuild);
   return s=>{
     const key=JSON.stringify(s);

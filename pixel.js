@@ -782,7 +782,7 @@ function animate(){
 function resize(){
   const bounds=canvas.parentElement.getBoundingClientRect();
   if(!bounds.height||!bounds.width)return;
-  const ratio=bounds.width/bounds.height;
+  const ratio=bounds.width/Math.max(bounds.height,112);
   H=Math.max(110,Math.min(166,Math.round(520/ratio)));W=Math.max(240,round(H*ratio));
   canvas.width=base.width=horizon.width=W;canvas.height=base.height=horizon.height=H;
   ctx.imageSmoothingEnabled=c.imageSmoothingEnabled=skyLayer.imageSmoothingEnabled=false;
@@ -813,6 +813,7 @@ function frame(ms){
   schedule();renderFrame(ms);
 }
 function renderFrame(ms){
+  if(document.body.classList.contains('reader')&&!panorama)return;
   if(!W||ms-lastFrame<42)return;
   t=ms/1000;lastFrame=ms;
   animate();mirror();

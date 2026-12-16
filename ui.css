@@ -98,7 +98,7 @@ aside{display:flex;flex-direction:column;gap:calc(var(--gap)*.8);min-height:0}
 .chapter [data-value]{max-width:70%}
 #place{min-width:0}
 .location>span:not(#place),.conditions{flex:none}
-.conditions{position:absolute;right:20px;bottom:18px;display:flex;align-items:center;gap:6px}
+.conditions{display:flex;align-items:center;gap:6px}
 .badge{--tone:#b0cada;display:inline-grid;place-items:center;flex:none;color:var(--tone);width:32px;height:32px;border-radius:50%;background:radial-gradient(circle at 40% 20%,color-mix(in srgb,var(--tone) 18%,#101a21),#111b20);border:1px solid color-mix(in srgb,var(--tone) 74%,#171f27);box-shadow:inset 0 0 0 2px #10191d,0 2px 5px #02080b70}
 .badge.good{--tone:#8cd4bd}
 .badge.bad{--tone:#f5a08a}
@@ -329,9 +329,6 @@ dialog.kit{width:min(806px,95vw)}
   .portrait{max-height:385px}
   .details{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
 }
-@media(min-width:691px){
-  .scene:has(.conditions:not([hidden])) .titleBlock{right:257px}
-}
 @media(min-width:851px) and (max-width:970px){
   .scene #terrain{display:none}
 }
@@ -384,7 +381,6 @@ dialog.kit{width:min(806px,95vw)}
 @media(max-width:850px){
   :root{--top:62px;--pad:15px;--space:14px}
   main{display:flex;flex-direction:column;min-height:590px}
-  aside{display:none}
   .table{flex:1}
   .compactHero{display:flex;gap:5px;left:15px;right:auto;width:auto;padding-right:11px;font-size:13px;color:#b4bec0}
   .compactHero i{color:#f2857b}
@@ -453,9 +449,7 @@ dialog.kit{width:min(806px,95vw)}
   .chart button{font-size:12px;min-width:65px;height:27px}
   .table:has(.welcome) .scene{height:34%}
   .titleBlock .location{flex-wrap:nowrap;max-width:calc(100vw - 90px);letter-spacing:0}
-  .conditions{left:155px;right:auto;top:14px;bottom:auto;gap:5px}
-  .conditions .badge:nth-child(n+4):not(.logIcon){display:none}
-  .fighting .conditions{display:none}
+
   .location>span+span{margin-left:8px;padding-left:8px}
   .location>span{gap:4px}
   .location #place{display:none}
@@ -479,13 +473,13 @@ dialog.kit{width:min(806px,95vw)}
   #notice{font-size:12px}
   nav :is(button,a){font-size:12px;padding-inline:1px}
   .location svg{width:13px}
-  .conditions{left:146px}
+
   .conditions .badge{width:29px;height:29px}
   #terrain{display:none}
   .table:has(.welcome) #choices>*{font-size:13px;gap:4px;padding-inline:5px}
 }
 @media(max-width:350px){
-  .conditions .badge:nth-child(3):not(.logIcon){display:none}
+
   nav i,.location i{display:none}
   .table:has(.welcome) #choices svg{display:none}
 }
@@ -675,21 +669,6 @@ dialog.kit{width:min(1060px,96vw)}
   .versus .paperdoll{width:72px}
 }
 @media(min-width:851px){.localBar button.pocket{display:none}}
-/* Move condition indicators clear of the actors on shorter stages. */
-@media(min-width:691px) and (max-width:1290px){
-  .scene .conditions{left:18px;right:auto;top:16px;bottom:auto;gap:5px}
-  .scene .conditions .badge{width:29px;height:29px}
-  .fighting .scene .conditions{top:9px;left:auto;right:70px}
-}
-@media(min-width:691px) and (max-width:850px){
-  .scene .conditions{left:161px;top:21px}
-}
-@media(max-width:690px){
-  .scene .conditions .logIcon{position:absolute;left:calc(100vw - 205px);top:0}
-}
-@media(max-width:410px){
-  .scene .conditions .logIcon{left:calc(100vw - 190px)}
-}
 .timeTag,.dispatches summary{display:block;margin-top:10px;color:#9fc9c2;font:13px/1.65 var(--ui);text-align:left;cursor:pointer}
 .dispatches summary{display:list-item;color:#e5c58f}
 .dispatch,.timeList li{border-left:2px solid #638984;padding:3px 12px;color:#d0dcd9;margin-block:10px;font-size:14px;line-height:1.75}

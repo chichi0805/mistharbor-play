@@ -7,7 +7,7 @@ const ink='#0a111e', shadow='#191d31', deep='#362433', leather='#603537', hide='
 const iron=['#1d2436','#354361','#607495','#9bafc6','#dae8e7'];
 const colors={
   jade:['#112435','#164040','#286969','#43988b','#86d3b5'],
-  ivory:['#59332f','#905538','#cb8b47','#f4c576','#fff1c8'],
+  ivory:['#512c36','#95563d','#ce8a45','#f7d28b','#fff6db'],
   iris:['#221934','#403065','#6146a2','#9b76d7','#edbeff'],
   red:['#281a2a','#611e35','#a33840','#de5550','#f89d72'],
   wine:['#30172b','#5b1833','#8c2849','#bd4660','#fe8c81'],
@@ -37,6 +37,16 @@ const styles=[
 ];
 const jewels=['#cbd7da','#77efa3','#70d2ff','#d296ff','#ffd76b'];
 const grade=['普通','非普通','珍稀','极珍稀','传说'];
+const materials=[
+  [colors.jade,iron,colors.blue],[colors.jade,iron,colors.stars],
+  [colors.leaf,colors.jade,iron],[iron,colors.ivory,colors.red],
+  [colors.iris,iron,colors.leaf],[colors.leaf,colors.red,colors.blue],
+  [colors.leaf,colors.jade,colors.iris],[colors.iris,colors.leaf,colors.ivory],
+];
+const palette=hex=>hex.split(' ').map(c=>'#'+c);
+const looks=profiles.map(([skin,hair,cloth,eye],id)=>({
+  id,skin:palette(skin),hair:palette(hair),fabric:colors[cloth],eye,
+}));
 
 function wornItems(eq){
   const held=Array.isArray(eq?.items)?eq.items:[];
@@ -52,8 +62,15 @@ function wornItems(eq){
       variant=hash%3;
     }
     const gem=jewels[Math.max(0,grade.indexOf(e.rarity))];
-    return {variant,active,shine:active&&bound,gem:active?gem:'#67677c',trim:active?gold:'#857076'};
+    return {variant,active,shine:active&&bound,gem:active?gem:'#67677c',trim:active?gold:'#857076',
+      material:materials[index][variant]};
   });
+}
+
+// Both the small scene sprite and wardrobe use this read-only interpretation
+// of the equipment view. An explicit projected "worn: false" beats old ids.
+export function heroLook(hero,eq){
+  return {...looks[heroIndex(hero)],parts:wornItems(eq)};
 }
 
 function grid(){
@@ -105,12 +122,11 @@ const dyes=(r)=>({a:r[0],b:r[1],c:r[2],d:r[3],e:r[4],g:gold,h:glint,t:hide,l:lea
 function inlay(part){
   return {g:part.trim,h:part.active?glint:'#ae9a91',x:part.gem,w:part.shine?snow:part.gem};
 }
-const palette=hex=>hex.split(' ').map(c=>'#'+c);
 
 function cape(g,id,fabric,cloak){
   const {box,stamp}=g;
   if(!cloak && ![1,2,4,5,8].includes(id))return;
-  const cm=cloak?[colors.jade,iron,colors.stars][cloak.variant]:fabric;
+  const cm=cloak?.material??fabric;
   const height=id===6?29:cloak?.variant===2?39:33;
   for(let i=0;i<height;i++){
     const left=12-Math.floor(i*.23),right=35+Math.floor(i*.15);
@@ -174,7 +190,7 @@ function legs(g,id,fabric,boots,gear){
       .#baaaaa#
       ..#aaaa#
     `,dyes(colors.night),!side);
-    const mats=boots?[colors.leaf,colors.jade,colors.iris][boots.variant]:[deep,leather,hide,russet,'#ebad6d'];
+    const mats=boots?.material??[deep,leather,hide,russet,'#ebad6d'];
     const p={...dyes(mats),...(boots?inlay(boots):{g:hide,h:russet})};
     stamp(x-1,55,`
       .#########
@@ -231,7 +247,7 @@ function body(g,id,fabric,skin,gear,parts){
   const broad=id===3||id===6;
   const tunic=dyes(fabric);
   const sleeves=dyes(broad?iron:fabric);
-  const cloth=coat?[colors.leaf,colors.jade,iron][coat.variant]:fabric;
+  const cloth=coat?.material??fabric;
   const p={...dyes(cloth),...(coat?inlay(coat):{})};
   // The two sleeves have independent highlights and overlap the travelling coat.
   stamp(13,22,`
@@ -327,7 +343,7 @@ function body(g,id,fabric,skin,gear,parts){
         ..########
       `,dyes(iron),!!side);
     }
-    const hand=gloves?[colors.iris,iron,colors.leaf][gloves.variant]:skin;
+    const hand=gloves?.material??skin;
     const handInk={...dyes(hand),...(gloves?inlay(gloves):{})};
     stamp(arm,39,`
       .#####.
@@ -347,7 +363,7 @@ function body(g,id,fabric,skin,gear,parts){
       ][gloves.variant],handInk,!!side);
     }
     if(cuff){
-      const band={...dyes(iron),...inlay(cuff)};
+      const band={...dyes(cuff.material),...inlay(cuff)};
       stamp(arm-1,34,[
         '..####### .#gddxxg# .#agxxea# ..#xwaa#',
         '.######## #gddddccg# #bbxwwxbb# #bbxxaxba# .#gddccg# ..######',
@@ -379,7 +395,7 @@ function body(g,id,fabric,skin,gear,parts){
     stamp(15,40,'#gggg# #cttc# #cxbc# #dccc# .####.',{...tunic,...trim});
   }else stamp(22,38,'gggg ghbg gbbg gggg',{...tunic,...trim});
   // Shoulder pieces change the visible collar as well as the trailing fabric.
-  const mantle=cloak?[colors.jade,iron,colors.stars][cloak.variant]:fabric;
+  const mantle=cloak?.material??fabric;
   const collar={...dyes(mantle),...(cloak?inlay(cloak):{})};
   if(cloak){
     for(const side of [0,1])stamp(side?24:8,22,`
@@ -399,45 +415,100 @@ function body(g,id,fabric,skin,gear,parts){
       box(15+i*2,23+i,4,2,mantle[3]);
       box(30-i*2,23+i,4,2,mantle[1]);
     }
+    // Signature collars remain part of the travel clothes. A cloak covers them.
+    const facing=id===3||id===7?colors.red:fabric;
+    for(const side of [0,1])stamp(side?24:11,22,`
+      ......#######
+      ...###edddccc
+      .#eddddcccbba
+      #edccbbbbaacc
+      .#gcbbacdcbbc
+      ...#ggdddcccb
+      .....##gddccc
+      .......##ggcb
+      .........##gg
+    `,dyes(facing),!!side);
+    if(id===1){
+      for(let j=0;j<6;j++)for(const x of [16+j,31-j]){
+        box(x,29+j,2,1,glint);box(x,30+j,1,1,gold);
+      }
+    }
+    if(id===2||id===5||id===8)for(const side of [0,1])stamp(side?31:11,25,
+      '...g. ..g.. .g.hg hhgg. .g...',dyes(facing),!!side);
   }
   box(21,21,7,4,skin[1]);box(23,23,4,2,skin[2]);
+}
+
+function necklace(g,id,gear){
+  const {box,stamp}=g;
+  // On the shorter figure the beard covers the chest, so fasten the
+  // pendant to the shoulder instead of painting through the beard.
+  const cx=id===6?32:24;
   if(gear==='潮汐护符'||gear==='回声吊坠'){
     const ocean=gear==='潮汐护符';
-    for(let i=0;i<4;i++){
-      box(20+i,25+i,1,1,gold);box(28-i,25+i,1,1,gold);
+    for(let i=id===6?2:0;i<4;i++){
+      box(cx-4+i,25+i,1,1,gold);box(cx+4-i,25+i,1,1,gold);
     }
-    stamp(22,28,ocean?'.ggg. ghxxg gxwxg .gxg. ..g..':'..g.. .gxg. .xwx. .gxx. ..x..',
+    stamp(cx-2,28,ocean?'.ggg. ghxxg gxwxg .gxg. ..g..':'..g.. .gxg. .xwx. .gxx. ..x..',
       {g:gold,h:glint,w:snow,x:ocean?'#55f9e2':'#eca3fe'});
   }
-  if(gear==='赤铜徽章')stamp(28,26,'.ggg. gtthg gtxtg gtttg .ggg.',{g:russet,t:'#be432b',h:gold,x:'#ffce68'});
+  if(gear==='赤铜徽章')stamp(id===6?30:28,26,'.ggg. gtthg gtxtg gtttg .ggg.',{g:russet,t:'#be432b',h:gold,x:'#ffce68'});
 }
 
 function head(g,id,hair,skin,eye,cap){
   const {box,stamp}=g;
   const h=dyes(hair),s=dyes(skin);
   const face={...s,r:hair[0],f:hair[1],x:eye,w:snow};
-  // Face looks slightly to the right. The brow, cheek and nose use hard pixel steps.
+  // The plane under the brow turns away from the light. One iris is a pixel
+  // narrower than the other. Keep both eyes on the same line for the blink.
   stamp(13,6,`
     ......##########....
     ....##rrrffffffr##..
     ...#ffbbbccbbbbbar#.
     ..#ffbbccddccccbbar#
     ..#rfbccdddddcccbba#
-    ..#rbccddddddddcbba#
-    ..#rbcdddeeeddddccb#
-    ..#rbcdddeedddddccb#
-    ###rbcddrrrdddccrrb#
-    #ccbbcdrrddrdccrcba#
-    #debccdew#xdddbwx#a#
-    .#babcddrxrdedbrrba#
-    ..#aabcdddddcecbbaa#
-    ...##bcddddccdbbaa#.
-    .....#bcddddrcbaa#..
-    .....#abcdddecca#...
-    ......#abccdcba#....
-    .......##aaaba#.....
-    .........#####......
+    ..#rbcdddeeeeddccba#
+    ..#rbcddeeeeddddccb#
+    ..#rbcdddeeddddcccb#
+    ###rbccddddddedcccb#
+    #ccbbcccccddddeccba#
+    #debccddddddddddcba#
+    .#babcddddeeddcccba#
+    ..#aabccdddddddcba#
+    ...##bccdddddcccca#
+    ....#abcdddcccbbba#
+    .....#abccdddccba#.
+    ......#abcdeedcba#.
+    .......#abcddccb#..
+    ........##aaaba#...
   `,face);
+  const fine=id===2||id===5||id===7;
+  const brow=skin[0];
+  stamp(19,13,fine?`
+    ..fff.....ff.
+    .rrbcb..bcrr.
+    .arrra..brrr.
+    .ew#x..d.w#x.
+    ..brc.cec.rfb
+  `:`
+    .rrr.......rr
+    rrbbba..bcbrr
+    .brrrr...rrr.
+    .ew#x..d.w#x.
+    .cbrb.cec.rbb
+  `,{...face,r:id===6?hair[2]:hair[0]});
+  stamp(24,17,`
+    ..ed.
+    .cded
+    ..bab
+  `,s);
+  const mouth=id===4?'....aab. .rrrwww. ..cdcb..':
+    fine?'..baaa. .afffb. ..ddc..':'.aaaab. ..dcd..';
+  stamp(22,id===4?19:20,mouth,{...face,r:brow,f:'#b0494a',w:'#ffe1b7'});
+  if(!fine&&id!==6){
+    box(18,18,1,2,skin[1]);box(19,20,1,2,skin[0]);
+    box(20,22,2,1,skin[0]);
+  }
   if(id===0||id===5||id===8){
     stamp(9,12,`
       #........
@@ -451,23 +522,23 @@ function head(g,id,hair,skin,eye,cap){
     `,s);
     box(14,19,1,2,gold);box(14,21,1,1,glint);
   }
-  if(id===0||id===3)for(let i=0;i<4;i++)box(20+i,18+Math.floor(i*.7),1,1,skin[1]);
+  if(id===0||id===3)for(let i=0;i<3;i++)box(20+i,18+Math.floor(i*.7),1,1,skin[1]);
   // Hairline and crown. The silhouette changes as well as the palette.
   stamp(12,3,`
-    ........#####.........
-    .....###ddccb###......
-    ...##edccedccdc##....
-    ..#edccddcccbccdc##..
-    .#dcddecccbbcccbccb#.
-    .#decccbbdcbaacbcaba#
-    #edccbbcccbaabacbaaa#
-    #dcbbcdccbaaba.aba.a#
-    #cbacdcbbaaba...ab..#
-    #bbacbaaa.aa.....a...
-    .#aba....aa..........
-    .#ba.................
-    ..#a.................
-    ..#a.................
+    .........#####........
+    ......###bbbdc###.....
+    ....##dccdecccbcc#....
+    ...#eeccedccbaaccb##..
+    ..#dedddccbaaacdedcb#.
+    .#dcdcccbbaabdcbbaacb#
+    #edbccbaabbccba....ab#
+    #dcbbbbccddba.......a#
+    #cbacdcbbaa.........a#
+    #bbadcca............a.
+    .#bcdca...............
+    .#dcca................
+    ..#bba................
+    ..#ba.................
   `,h);
   if(id===0||id===8){
     stamp(10,4,`
@@ -483,11 +554,14 @@ function head(g,id,hair,skin,eye,cap){
       #dba..a...........
       .#a...............
     `,h);
+    stamp(12,3,'..##.... .#ed###. #edcccb# .aabbcdd ....#bad ...#decc .#edccba #ccbbba.',h);
+    stamp(27,5,'.ddcccb. #ccbadcc ab...adc .....bac ......ba ......aa',h);
+    stamp(14,15,'..ccba ..bba. ...cba ...cb. ....a. ...aa.',h);
   }
   if(id===1){
     stamp(14,5,'..gg.........gg... .ghgggggggggghg.. #dgbbbbgxhgbbbgd# ...ggggghggggg...',h);
     stamp(21,3,'...g... .gghgg. .ghhhg. ghhehhg .ghhhg. .gghgg. ...g...',dyes(colors.ivory));
-    stamp(17,17,`
+    stamp(17,18,`
       a..............a
       ab......aaa...ab
       abb....cbbba.aba
@@ -550,7 +624,7 @@ function head(g,id,hair,skin,eye,cap){
   }
   if(id===6){
     stamp(14,9,'gbbgggggggggggggggg. .gggddggghgddggggg.. .......ggggg........',h);
-    stamp(14,17,`
+    stamp(14,19,`
       ccc..ccddeedccc..cc
       dcbccedcbbaabcdddcc
       eddeedcbbbbbbccdddb
@@ -568,6 +642,7 @@ function head(g,id,hair,skin,eye,cap){
       .......baa.........
     `,h);
     stamp(18,13,'deeeeec...deee .aaabbc...acca',h);
+    stamp(23,17,'..dcc. .deedc cdddcb .acca.',s);
   }
   if(id===8){
     for(const side of [0,1])stamp(side?31:9,1,`
@@ -653,10 +728,7 @@ function glimmer(x,y,c,seconds,animated){
 }
 
 export function paperdoll(hero,eq,gear){
-  const id=heroIndex(hero);
-  const [skinRamp,hairRamp,cloth,eye]=profiles[id];
-  const fabric=colors[cloth],skin=palette(skinRamp),hair=palette(hairRamp);
-  const parts=wornItems(eq);
+  const {id,skin,hair,eye,fabric,parts}=heroLook(hero,eq);
   const animated=!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const lower=grid(),upper=grid(),back=grid();
   const offset=id===6?5:0;
@@ -689,10 +761,11 @@ export function paperdoll(hero,eq,gear){
   legs(lower,id,fabric,parts[6],gear);
   body(upper,id,fabric,skin,gear,parts);
   head(upper,id,hair,skin,eye,parts[0]);
+  necklace(upper,id,gear);
   const stars=[[15,7],[10,27],[28,32],[8,36],[38,41],[24,39],[17,60],[10,44]];
   const magic=parts.map((p,i)=>p?.shine?glimmer(stars[i][0],stars[i][1]-(i===6?offset:0),p.gem,1.7+i*.17,animated):'').join('');
   const blink=animated?'<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;.81;.84;1" dur="4.6s" repeatCount="indefinite"/>'+
-    '<path fill="'+skin[2]+'" d="M20 16h4v2h-4zM28 16h3v2h-3z"/><path fill="'+ink+'" d="M20 17h4v1h-4zM28 17h3v1h-3z"/></g>':'';
+    '<path fill="'+skin[2]+'" d="M20 16h5v2h-5zM28 16h3v2h-3z"/><path fill="'+ink+'" d="M20 17h5v1h-5zM28 17h3v1h-3z"/></g>':'';
   const motion=animated?'<animateTransform attributeName="transform" type="translate" calcMode="discrete" values="0 0;0 -1;0 0;0 0" keyTimes="0;.32;.69;1" dur="3.6s" repeatCount="indefinite"/>':'';
   return '<svg xmlns="http://www.w3.org/2000/svg" class="paperdoll" width="144" height="216" viewBox="0 0 48 72" shape-rendering="crispEdges" role="img" aria-label="角色全身穿戴外观">'+
     stage+'<g transform="translate(0 '+offset+')">'+back.serialize()+'</g>'+lower.serialize()+
